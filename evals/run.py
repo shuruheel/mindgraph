@@ -246,8 +246,14 @@ def seed(scenario: Scenario, home: Path, code: str, run: str, problems: list[str
                 remembered = [r["result"] for r in host.mirror_receipts if r["operation"] == "remember"]
                 if not gate["ready"] or not remembered or not remembered[-1].get("uid"):
                     problems.append(f"{scenario.name}: memory add was not acknowledged before removal")
-                elif not all(remembered[-1].get("searchable", {}).get(k) for k in ("bm25", "vector")):
-                    problems.append(f"{scenario.name}: saved memory was not searchable before removal")
+                else:
+                    # The server may answer before the vector is stored; an owed
+                    # vector (vector_pending) is an acknowledged write too.
+                    searchable = remembered[-1].get("searchable", {})
+                    if not searchable.get("bm25") or not (
+                        searchable.get("vector") or searchable.get("vector_pending")
+                    ):
+                        problems.append(f"{scenario.name}: saved memory was not searchable before removal")
             elif step.kind == "memory_remove":
                 host.provider.on_memory_write("remove", "memory", "", {"previous_content": text})
                 gate = settle(host, deadline)

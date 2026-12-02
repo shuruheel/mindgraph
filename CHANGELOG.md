@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Live acceptance accepts a remember acknowledgement whose vector is still owed (`searchable.vector_pending`): MindGraph Cloud now answers `remember` before the vector is stored.
+
 - Sync released MCP 0.29 instructions through its pure builder. Preserve server-default source text on explicit context tools, accurate canonical topic accounting and the hard character limit; omit repository-local handle actions unavailable in Hermes.
 
 - Keep actual current successor assertions ahead of relevant retired aliases. Require unambiguous reciprocal server annotations; preserve context limits and avoid repeated heads when no new history fits.
