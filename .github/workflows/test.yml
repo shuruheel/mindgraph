@@ -6,10 +6,18 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   test:
     name: pytest (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         python: ["3.11", "3.13"]
@@ -32,6 +40,7 @@ jobs:
   host:
     name: real Hermes host
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       HERMES_REF: ae1ff71c39d8527227400c8e71acf9c57a8a59c6
     steps:
