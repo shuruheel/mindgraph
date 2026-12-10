@@ -7,6 +7,9 @@
 name: eval
 
 on:
+  schedule:
+    # Weekly live memory-outcome regression eval against the dedicated test org.
+    - cron: '11 5 * * 0'
   workflow_dispatch:
     inputs:
       only:
@@ -14,9 +17,17 @@ on:
         required: false
         default: ""
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   outcome-suite:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
