@@ -8,6 +8,20 @@
   },
   "cases": [
     {
+      "id": "ontology_schemas",
+      "tool": "mindgraph_ontology",
+      "args": {
+        "action": "schemas"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/v1/ontology/schemas",
+          "body": null
+        }
+      ]
+    },
+    {
       "id": "retrieve_known_on",
       "tool": "mindgraph_retrieve",
       "args": {
@@ -90,6 +104,11 @@
       },
       "response": [
         {
+          "node_type": "Claim",
+          "similarity": 0.81,
+          "method": "semantic",
+          "node_a_summary": "",
+          "node_b_summary": "",
           "edge_uid": "e1",
           "node_a_uid": "a1",
           "node_a_label": "Tea",
@@ -143,25 +162,29 @@
       },
       "response": {
         "mode": "epistemic_support",
-        "survival_status": "partial",
+        "survival_status": "partially_invalidated",
         "has_broken_dependency": true,
+        "start_uid": "c1",
+        "k": 3,
+        "max_hops": 4,
+        "score_semantics": "ranking_triage_not_bayesian_posterior",
         "chains": [
           {
             "node_uids": [
-              "a",
+              "c1",
               "b"
             ],
             "labels": [
-              "Study",
-              "Claim"
+              "Claim",
+              "Study"
             ],
             "derived_confidence": 0.6,
-            "support_cost": 2,
+            "support_cost": 0.510826,
             "hop_count": 1
           }
         ]
       },
-      "rendered": "# Graph traversal (epistemic_support)\n\n## Epistemic Support Summary\n- survival_status: partial\n- has_broken_dependency: true\n- score_semantics: ranking_triage_not_bayesian_posterior (ranking/triage only, not a calibrated Bayesian posterior)\n\n## Support Chains\n1. Study → Claim (score 0.600, cost 2.000, 1 hop)\n   uids: a → b",
+      "rendered": "# Graph traversal (epistemic_support)\n\n## Epistemic Support Summary\n- survival_status: partially_invalidated\n- has_broken_dependency: true\n- score_semantics: ranking_triage_not_bayesian_posterior (ranking/triage only, not a calibrated Bayesian posterior)\n\n## Support Chains\n1. Claim → Study (score 0.600, cost 0.511, 1 hop)\n   uids: c1 → b",
       "requests": [
         {
           "method": "POST",
@@ -186,7 +209,8 @@
       },
       "response": {
         "mode": "forage",
-        "stop_reason": "limit",
+        "query": "docs",
+        "stop_reason": "budget_reached",
         "returned_count": 1,
         "bridge_count": 1,
         "inhibited_count": 2,
@@ -196,11 +220,13 @@
             "node_type": "Decision",
             "label": "Tea",
             "score": 0.8,
-            "summary": "Green tea"
+            "summary": "Green tea",
+            "facet": "tea",
+            "document_uid": null
           }
         ]
       },
-      "rendered": "# Memory forage\n\n## Forage Summary\n- stop_reason: limit\n- returned_count: 1, bridge_count: 1, inhibited_count: 2\n\n## Items\n1. [Decision] Tea (a1, score 0.80)\n   Green tea",
+      "rendered": "# Memory forage\n\n## Forage Summary\n- stop_reason: budget_reached\n- returned_count: 1, bridge_count: 1, inhibited_count: 2\n\n## Items\n1. [Decision] Tea (a1, score 0.80)\n   Green tea",
       "requests": [
         {
           "method": "POST",
@@ -248,9 +274,13 @@
       },
       "response": {
         "mode": "pareto_paths",
+        "start_uid": "a",
+        "end_uid": "b",
+        "max_hops": 2,
+        "reference_time": 1791633600,
         "frontier": [
           {
-            "node_uid": "a",
+            "node_uid": "b",
             "label": "Tea",
             "uncertainty_tier": 0,
             "staleness_tier": 1,
@@ -258,7 +288,7 @@
           }
         ]
       },
-      "rendered": "# Graph traversal (pareto_paths)\n\n## Pareto Frontier\n1. Tea (a) — uncertainty=0, staleness=1, hub_dilution=2",
+      "rendered": "# Graph traversal (pareto_paths)\n\n## Pareto Frontier\n1. Tea (b) — uncertainty=0, staleness=1, hub_dilution=2",
       "requests": [
         {
           "method": "POST",
@@ -285,9 +315,14 @@
       },
       "response": {
         "mode": "atms_support",
+        "start_uid": "c",
+        "target_uids": [
+          "d"
+        ],
+        "max_hops": 3,
         "targets": [
           {
-            "node_uid": "a",
+            "node_uid": "d",
             "label": "Tea",
             "status": "supported",
             "witness_limit_reached": true,
@@ -306,7 +341,7 @@
           }
         ]
       },
-      "rendered": "# Graph traversal (atms_support)\n\n## ATMS Support\n1. Tea (a) — status: supported (1 minimal environments) [witness limit reached]\n   witness: Hot ∧ Cold (x, y)",
+      "rendered": "# Graph traversal (atms_support)\n\n## ATMS Support\n1. Tea (d) — status: supported (1 minimal environments) [witness limit reached]\n   witness: Hot ∧ Cold (x, y)",
       "requests": [
         {
           "method": "POST",
@@ -338,8 +373,15 @@
       },
       "response": {
         "mode": "cycles",
+        "start_uid": "a",
+        "seed_uids": [
+          "a",
+          "b"
+        ],
+        "max_hops": 4,
         "cycles": [
           {
+            "component_id": 0,
             "node_uids": [
               "a",
               "b"
@@ -381,16 +423,19 @@
       },
       "response": {
         "mode": "thematic_highways",
+        "start_uid": "a",
+        "k": 5,
+        "max_distance": 0.6,
         "neighbors": [
           {
-            "node_uid": "a",
+            "node_uid": "b",
             "label": "Tea",
             "layer": 1,
             "distance": 0.17
           }
         ]
       },
-      "rendered": "# Graph traversal (thematic_highways)\n\n## Thematic Highway Neighbors\n1. Tea (a) — layer 1, dist 0.170",
+      "rendered": "# Graph traversal (thematic_highways)\n\n## Thematic Highway Neighbors\n1. Tea (b) — layer 1, dist 0.170",
       "requests": [
         {
           "method": "POST",
@@ -471,6 +516,15 @@
         "document_uid": "doc/one",
         "attempt_id": "a1",
         "attempt_state": "completed",
+        "document_version": 1,
+        "generation_id": "g1",
+        "job_id": "j1",
+        "job_available": true,
+        "processing_status": "completed",
+        "content_revision": null,
+        "pipeline_digest": null,
+        "observed_at": "2026-10-10T12:00:00Z",
+        "error": null,
         "readiness": {
           "lexical": "ready",
           "vector": "ready",
@@ -500,6 +554,15 @@
         "document_uid": "doc/one",
         "attempt_id": "a1",
         "attempt_state": "completed",
+        "document_version": 1,
+        "generation_id": "g1",
+        "job_id": "j1",
+        "job_available": true,
+        "processing_status": "completed",
+        "content_revision": null,
+        "pipeline_digest": null,
+        "observed_at": "2026-10-10T12:00:00Z",
+        "error": null,
         "readiness": {
           "lexical": "ready",
           "vector": "ready",

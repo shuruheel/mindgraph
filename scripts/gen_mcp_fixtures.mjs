@@ -46,6 +46,8 @@ const INVOCATION_CONTEXT = { harnessSessionId: "hermes-session", harnessTurnId: 
 
 const READY = {
   contract: "document-status.v1", document_uid: "doc/one", attempt_id: "a1", attempt_state: "completed",
+  document_version: 1, generation_id: "g1", job_id: "j1", job_available: true, processing_status: "completed",
+  content_revision: null, pipeline_digest: null, observed_at: "2026-10-10T12:00:00Z", error: null,
   readiness: { lexical: "ready", vector: "ready", extraction: "ready" },
 };
 
@@ -56,26 +58,36 @@ const READ_RESULTS = {
     context_text: "Decision [n:tea]",
   },
   retrieve_merge_defaults: [{
+    node_type: "Claim", similarity: 0.81, method: "semantic", node_a_summary: "", node_b_summary: "",
     edge_uid: "e1", node_a_uid: "a1", node_a_label: "Tea", node_a_truth_status: "asserted",
     node_b_uid: "b2", node_b_label: "Chai", node_b_truth_status: "superseded",
   }],
   retrieve_epistemic: {
-    mode: "epistemic_support", survival_status: "partial", has_broken_dependency: true,
-    chains: [{ node_uids: ["a", "b"], labels: ["Study", "Claim"], derived_confidence: 0.6, support_cost: 2, hop_count: 1 }],
+    mode: "epistemic_support", survival_status: "partially_invalidated", has_broken_dependency: true,
+    start_uid: "c1", k: 3, max_hops: 4, score_semantics: "ranking_triage_not_bayesian_posterior",
+    chains: [{ node_uids: ["c1", "b"], labels: ["Claim", "Study"], derived_confidence: 0.6, support_cost: 0.510826, hop_count: 1 }],
   },
   retrieve_forage: {
-    mode: "forage", stop_reason: "limit", returned_count: 1, bridge_count: 1, inhibited_count: 2,
-    items: [{ uid: "a1", node_type: "Decision", label: "Tea", score: 0.8, summary: "Green tea" }],
+    mode: "forage", query: "docs", stop_reason: "budget_reached", returned_count: 1, bridge_count: 1, inhibited_count: 2,
+    items: [{ uid: "a1", node_type: "Decision", label: "Tea", score: 0.8, summary: "Green tea", facet: "tea", document_uid: null }],
   },
   retrieve_pareto: {
-    mode: "pareto_paths", frontier: [{ node_uid: "a", label: "Tea", uncertainty_tier: 0, staleness_tier: 1, hub_dilution_tier: 2 }],
+    mode: "pareto_paths", start_uid: "a", end_uid: "b", max_hops: 2, reference_time: 1791633600,
+    frontier: [{ node_uid: "b", label: "Tea", uncertainty_tier: 0, staleness_tier: 1, hub_dilution_tier: 2 }],
   },
   retrieve_atms: {
-    mode: "atms_support", targets: [{ node_uid: "a", label: "Tea", status: "supported", witness_limit_reached: true,
+    mode: "atms_support", start_uid: "c", target_uids: ["d"], max_hops: 3,
+    targets: [{ node_uid: "d", label: "Tea", status: "supported", witness_limit_reached: true,
       minimal_witnesses: [{ assumption_uids: ["x", "y"], labels: ["Hot", "Cold"] }] }],
   },
-  retrieve_cycles: { mode: "cycles", cycles: [{ node_uids: ["a", "b"], labels: ["Tea", "Coffee"] }] },
-  retrieve_thematic: { mode: "thematic_highways", neighbors: [{ node_uid: "a", label: "Tea", layer: 1, distance: 0.17 }] },
+  retrieve_cycles: {
+    mode: "cycles", start_uid: "a", seed_uids: ["a", "b"], max_hops: 4,
+    cycles: [{ component_id: 0, node_uids: ["a", "b"], labels: ["Tea", "Coffee"] }],
+  },
+  retrieve_thematic: {
+    mode: "thematic_highways", start_uid: "a", k: 5, max_distance: 0.6,
+    neighbors: [{ node_uid: "b", label: "Tea", layer: 1, distance: 0.17 }],
+  },
   navigate_search: { text: "[n:a] Compiler", token: "page-two" },
   navigate_context: {
     context_text: "Tea", used_tokens: 80, working_set: { token: "held", turn: 1, entered: [{ uid: "a", label: "Tea" }],
@@ -85,6 +97,7 @@ const READ_RESULTS = {
 };
 
 const CASES = [
+  ["ontology_schemas", "mindgraph_ontology", { action: "schemas" }],
   ["retrieve_known_on", "mindgraph_retrieve", { action: "context", query: "q", known_on: " 2026-10-10 ", include_forage: false }],
   ["retrieve_include_forage", "mindgraph_retrieve", { action: "context", query: "q", include_forage: true }],
   ["retrieve_counts", "mindgraph_retrieve", { action: "curation_counts", limit: 3 }],

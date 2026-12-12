@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
-from hermes_mindgraph_plugin.dispatch import handle_tool
+from hermes_mindgraph_plugin.dispatch import contract, handle_tool
 from hermes_mindgraph_plugin.memory_tool import MemoryRuntimeConfig
 from hermes_mindgraph_plugin.results import is_error
 from hermes_mindgraph_plugin.runtime import Runtime
@@ -85,6 +85,8 @@ def _replay(case: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def test_fixtures_cover_the_canonical_calls():
+    assert {case["tool"] for case in FIXTURES["cases"]} == {tool["name"] for tool in contract()["tools"]}
+    assert FIXTURES["mcp_version"] == contract()["mcp_version"]
     ids = {case["id"] for case in FIXTURES["cases"]}
     assert {"retrieve_context_default", "retrieve_context_as_of_exhaustive", "retrieve_context_json"} <= ids
     assert all(case["requests"] for case in FIXTURES["cases"])

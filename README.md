@@ -159,7 +159,7 @@ python3 scripts/check_version.py                   # plugin.yaml == pyproject.to
 
 The tool contract and fixtures are generated. For local regeneration, use Linux with bubblewrap. Check out the released `v*` tag of mindgraph-mcp and run `npm ci` and `npm run build` there first. The script runs both generators inside that checkout’s test sandbox.
 
-`tests/fixtures/mcp_requests.json` records the HTTP requests the MCP server's own handlers send for a fixed set of tool calls; `tests/test_mcp_request_parity.py` replays the same calls through this plugin with a real SDK and a mock HTTP transport. It compares 53 request cases and ten rendered responses. `tests/test_contract_parity.py` fails when the contract advertises a parameter no handler reads.
+`tests/fixtures/mcp_requests.json` records the HTTP requests the MCP server's own handlers send for a fixed set of tool calls; `tests/test_mcp_request_parity.py` replays the same calls through this plugin with a real SDK and a mock HTTP transport. It compares 54 request cases and ten rendered responses. `tests/test_contract_parity.py` fails when the contract advertises a parameter no handler reads.
 
 The `contract-drift` workflow (weekly, on demand, and on PRs touching the contract, scripts, handlers, renderer or fixtures) regenerates both files from the latest mindgraph-mcp `v*` tag and fails when they differ from the checked-in copies. To fix it, run `scripts/sync_mcp.sh` against that tag, port the handler changes the diff shows, and commit the regenerated files. The ordinary test workflow needs no Node.
 

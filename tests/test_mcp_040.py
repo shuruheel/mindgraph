@@ -9,12 +9,19 @@ import pytest
 from hermes_mindgraph_plugin.dispatch import handle_tool
 from hermes_mindgraph_plugin.governance import tool_mutability
 from hermes_mindgraph_plugin.memory_tool import MemoryRuntimeConfig
+from hermes_mindgraph_plugin.results import is_error
 from hermes_mindgraph_plugin.runtime import Runtime
 from mindgraph import DocumentSupersededError, DocumentWaitTimeoutError, MindGraph, MindGraphError
 
 
 def call(runtime, tool, **args):
     return json.loads(handle_tool(runtime, None, MemoryRuntimeConfig(), "mindgraph_" + tool, args))
+
+
+def test_document_status_null_error_is_a_success():
+    assert not is_error('{"contract":"document-status.v1","error":null}')
+    assert is_error('{"error":"unsupported"}')
+    assert is_error('{"error":{"code":"failed"}}')
 
 
 def test_read_classification_is_action_aware():

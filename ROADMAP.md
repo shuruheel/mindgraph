@@ -7,7 +7,7 @@ failed and remains closed. The 1.4.0 compatibility work does not repeat that liv
 ## Delivered source and validation
 
 - Version 1.4.0 tracks the 12 general tools in MCP 0.40.0 with Python SDK 0.22.
-  The fixtures compare 53 HTTP request cases and ten rendered responses. Host tests use
+  The fixtures compare 54 HTTP request cases and ten rendered responses. Host tests use
   the Hermes loader and memory manager against a local test server.
 - Capture durability, turn attribution, timestamp/framing preservation and real
   Hermes hook/CLI coverage are integrated.
