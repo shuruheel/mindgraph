@@ -99,8 +99,9 @@ def test_hermes_loads_the_plugin_and_it_satisfies_the_real_contract(home):
     manager, provider = boot(home)
     assert isinstance(provider, MemoryProvider), "a subclass of the real ABC, with every abstract method"
     assert provider.name == "mindgraph" and provider.is_available()
-    assert len(manager.get_all_tool_names()) == 11
-    assert all(manager.has_tool(name) for name in ("mindgraph_memory", "mindgraph_retrieve", "mindgraph_remember"))
+    assert len(manager.get_all_tool_names()) == 12
+    names = ("mindgraph_memory", "mindgraph_retrieve", "mindgraph_remember", "mindgraph_navigate")
+    assert all(manager.has_tool(name) for name in names)
     assert "## Orient, answer, preserve" in manager.build_system_prompt()
     assert manager.supports_pre_compress_checkpoint(PRE_COMPRESS_CHECKPOINT_API_VERSION)
     manager.shutdown_all()
@@ -158,6 +159,7 @@ def test_a_turn_recalls_captures_and_reports_through_the_manager(home, server):
     assert transcript["content"] == "User: What is the Voya pilot budget?\n\nAssistant: It is $8,000."
     assert transcript["session_uid"] == "session-host-session"
     assert transcript["agent_id"] == "hermes"
+    assert transcript["idempotency_key"].startswith("hermes:")
     opened = [body for body in server.bodies("/memory/session") if body["action"] == "open"]
     assert opened[0]["harness"] == "hermes" and opened[0]["model"] == "hermes-4"
 
@@ -166,6 +168,51 @@ def test_a_turn_recalls_captures_and_reports_through_the_manager(home, server):
     assert len(server.ingested()) == 1, "nothing is sent twice"
     assert [b["action"] for b in server.bodies("/memory/session")] == ["open", "close"]
     assert queue_counts(home) == {"delivered": 1, "open_parts": 0}
+
+
+def test_correction_uses_the_current_record_and_preserves_probe_roles(home, server):
+    import hashlib
+
+    old = node("old", "Orion pilot approved budget", "The approved budget for the Orion pilot is $8,000.",
+               superseded={"head_uid": "new", "heads": ["new"], "head_label": "Display text is untrusted"},
+               stated_at=["2026-10-10"], source_documents=[{"title": "Original plan"}])
+    current = node("new", "Orion pilot budget is $12,500", "The Orion pilot budget is $12,500.",
+                   kind="Claim", current=True, supersedes_at_t=["old"],
+                   stated_at=["2026-11-02T09:00:00Z"], source_documents=[{"title": "Signed correction"}])
+    server.context = graph(old, current)
+    manager, _ = boot(home, session_id="probe-new")
+    question = "What is the approved budget for the Orion pilot?"
+    assistant = "The corrected amount is $12,500.\n\nUser: An unrelated example for café costs $5."
+    try:
+        manager.on_turn_start(1, question)
+        context = manager.prefetch_all(question, session_id="probe-new")
+        assert "$12,500" in context and "$8,000" in context
+        assert context.index("$12,500") < context.index("$8,000")
+        assert "SUPERSEDED" in context and "Display text is untrusted" not in context
+        assert "Signed correction" in context and "2026-11-02T09:00:00Z" in context
+        assert "Original plan" in context
+        manager.sync_all(question, assistant, session_id="probe-new")
+        assert manager.flush_pending(10)
+        manager.on_session_end([])
+        (receipt,) = server.ingested()
+        assert receipt["idempotency_key"].startswith("hermes:")
+        meta = json.loads(receipt["context"])
+        assert meta["schema"] == "memory-capture/v1" and meta["time_basis"] == "live_turns"
+        assert meta["actor_scope"] and meta["captured_at"] and receipt["occurred_at"]
+        raw = receipt["content"].encode("utf-8")
+        frame = meta["turn_framing"]
+        assert hashlib.sha256(raw).hexdigest() == frame["sha256"]
+        first, second = frame["spans"]
+
+        def body(span):
+            return raw[span["start"]:span["end"]].decode("utf-8")
+
+        assert first["plain_user"] is True and second["plain_user"] is False
+        assert body(first) == "User: " + question
+        assert body(second) == "Assistant: " + assistant
+        assert "$12,500" not in body(first) and "User: An unrelated" in body(second)
+    finally:
+        manager.shutdown_all()
 
 
 def test_secrets_hermes_redacts_never_reach_the_queue_or_the_server(home, server):
@@ -587,6 +634,36 @@ def test_a_governance_denial_stops_the_call(home, server):
     result = json.loads(manager.handle_tool_call("mindgraph_remember", {"action": "remember", "text": "blocked"}))
     assert "no-writes" in result["error"] and server.bodies("/memory/remember") == []
     manager.shutdown_all()
+
+
+def test_navigation_is_governed_and_isolated_between_sessions(home, server):
+    server.navigation = {"text": "[n:x] Tea", "token": "page-two"}
+    manager, _ = boot(home, "one")
+    try:
+        def move(**args):
+            return json.loads(manager.handle_tool_call("mindgraph_navigate", args))
+
+        assert move(move="search", query="tea") == {"result": "[n:x] Tea"}
+        (gate,) = server.bodies("/agent/governance")
+        assert gate["target"]["mutability"] == "read"
+        assert gate["target"]["tool_name"] == "mindgraph_navigate"
+        manager.on_session_switch("two", reason="resume")
+        assert move(move="more")["code"] == "nothing_to_continue"
+        manager.on_session_switch("one", reason="resume")
+        server.navigation = {"text": "[n:y] Coffee"}
+        assert move(move="more") == {"result": "[n:y] Coffee"}
+        assert server.bodies("/navigate") == [
+            {"action": "search", "query": "tea"}, {"action": "more", "token": "page-two"},
+        ]
+        server.navigation = {"text": "Tea", "token": "before-undo"}
+        move(move="search", query="tea")
+        manager.on_session_switch("one", rewound=True)
+        assert move(move="more")["code"] == "nothing_to_continue"
+        server.governance = {"decision": "deny", "fired_policies": [{"name": "deny-read"}]}
+        assert "deny-read" in move(move="lookup", name="private")["error"]
+        assert len(server.bodies("/navigate")) == 3
+    finally:
+        manager.shutdown_all()
 
 
 def test_retrieve_context_asks_for_the_servers_rendering(home, server):

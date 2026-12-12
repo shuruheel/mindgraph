@@ -14,9 +14,19 @@ the same keys the MCP sends.
 from __future__ import annotations
 
 import math
+import re
 import time
 from types import ModuleType
 from typing import Any
+
+from mindgraph import (
+    DocumentIncompleteError,
+    DocumentSupersededError,
+    DocumentWaitTimeoutError,
+    MindGraphError,
+    ReadinessNotRequestedError,
+    ReadinessUnknownError,
+)
 
 from .results import err, ok, rendered
 from .runtime import Runtime
@@ -114,26 +124,34 @@ def handle_retrieve(rt: Runtime, args: dict[str, Any]) -> str:
         if fmt != "json":
             budget = max_chars if _is_number(max_chars) else 24_000
             server_text = {"format": "text", "max_tokens": max(256, int(budget // 4))}
-        return rendered(
-            fmt,
-            client.retrieve_context(
-                query,
-                node_limit=limit,
-                node_types=node_types,
-                layer=layer,
-                chunk_limit=((limit if limit is not None else 5) if args.get("include_chunks") is True
-                             else 0 if args.get("include_chunks") is False else None),
-                article_limit=article_limit,
-                valid_at=args.get("valid_at"),
-                as_of=args.get("as_of"),
-                retrieval_mode=args.get("retrieval_mode"),
-                include_graph=args.get("include_graph"),
-                graph_expansion_limit=3 if graph_expansion_limit is None else graph_expansion_limit,
-                graph_max_depth=2 if graph_max_depth is None else graph_max_depth,
-                **server_text,
-            ),
-            lambda raw: _render().render_context(raw, max_chars),
+        date = args.get("known_on")
+        known_on = (date.strip() or None) if isinstance(date, str) else None
+        raw = client.retrieve_context(
+            query,
+            node_limit=limit,
+            node_types=node_types,
+            layer=layer,
+            chunk_limit=((limit if limit is not None else 5) if args.get("include_chunks") is True
+                         else 0 if args.get("include_chunks") is False else None),
+            article_limit=article_limit,
+            valid_at=args.get("valid_at"),
+            as_of=args.get("as_of"),
+            known_on=known_on,
+            include_forage=args.get("include_forage"),
+            retrieval_mode=args.get("retrieval_mode"),
+            include_graph=args.get("include_graph"),
+            graph_expansion_limit=3 if graph_expansion_limit is None else graph_expansion_limit,
+            graph_max_depth=2 if graph_max_depth is None else graph_max_depth,
+            **server_text,
         )
+        note = None
+        if known_on:
+            note = _render().known_on_note(raw)
+            if not note:
+                # Withhold a present-day read under a historical heading, even in JSON mode.
+                return ok({"error": "Server ignored known_on. The answer was withheld.",
+                           "code": "known_on_ignored", "retriable": False})
+        return rendered(fmt, raw, lambda value: _render().render_context(value, max_chars, note=note))
 
     if action == "text":
         if not query:
@@ -172,6 +190,13 @@ def handle_retrieve(rt: Runtime, args: dict[str, Any]) -> str:
             })),
             node_list(action.replace("_", " "), limit),
         )
+
+    if action == "curation_counts":
+        return ok(client.retrieve(action=action))
+
+    if action == "merge_candidates":
+        payload = {"action": action, "limit": 20 if limit is None else limit, "offset": args.get("offset")}
+        return rendered(fmt, client.retrieve(**_compact(payload)), lambda raw: _render().render_merge_candidates(raw, max_chars))
 
     if action == "stale_derivations":
         return rendered(
@@ -268,18 +293,99 @@ def handle_retrieve(rt: Runtime, args: dict[str, Any]) -> str:
             traversal,
         )
 
+    k = args.get("k")
+    if action == "forage":
+        if not query:
+            return err("query is required for forage retrieval")
+        cutoff = args.get("as_of")
+        before = cutoff.strip() if isinstance(cutoff, str) else ""
+        if re.fullmatch(r"[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?)?", before):
+            before += "~"
+        payload = {"action": action, "query": query, "k": k if k is not None else limit, "occurred_before": before or None}
+        return rendered(fmt, client.retrieve(**_compact(payload)), traversal)
+
+    if action in ("epistemic_support", "pareto_paths", "atms_support", "cycles", "thematic_highways"):
+        if not start_uid:
+            return err(f"start_uid is required for {action}")
+        fields = {"max_hops": args.get("max_depth")}
+        if action == "epistemic_support":
+            fields["k"] = k
+        elif action == "pareto_paths":
+            fields["end_uid"] = end_uid
+        elif action == "thematic_highways":
+            fields = {"k": k if k is not None else limit, "max_distance": args.get("max_distance")}
+        else:
+            fields["target_uids"] = args.get("target_uids")
+            if action == "cycles":
+                fields["edge_types"] = args.get("edge_types")
+        return rendered(fmt, traverse(action=action, start_uid=start_uid, **fields), traversal)
+
     return err(f"Unknown retrieve action: {action}")
 
 
 # ── Ingest ────────────────────────────────────────────────────────────
 
 
-def _job_status(client: Any, job_id: str, wait_seconds: Any) -> str:
-    """MCP's bounded polling contract; Hermes has no tool-progress channel."""
-    wait = (
+def _wait_seconds(wait_seconds: Any) -> int:
+    return (
         min(50, max(0, math.floor(wait_seconds)))
         if _is_number(wait_seconds) and math.isfinite(wait_seconds) else 0
     )
+
+
+def _document_status(client: Any, args: dict[str, Any]) -> str:
+    """Use the SDK deadline and attempt pinning. Never resubmit or cancel content."""
+    uid = args.get("document_uid")
+    if not isinstance(uid, str) or not uid:
+        return err("document_uid is required for action='document_status'")
+    dimension = args.get("until", "extraction")
+    if dimension not in ("lexical", "vector", "extraction"):
+        return err("until must be one of 'lexical', 'vector', or 'extraction'")
+    attempt = args.get("attempt_id")
+    if "attempt_id" in args and (not isinstance(attempt, str) or not attempt):
+        return err("attempt_id must be a non-empty string when provided")
+
+    def checked(status: Any) -> dict[str, Any]:
+        # The SDK validates the receipt shape and attempt. Also bind it to this document.
+        if not isinstance(status, dict) or status.get("document_uid") != uid:
+            raise MindGraphError(
+                "Document status did not match the requested document", 200,
+                {"code": "incompatible_response", "retriable": False},
+            )
+        return status
+
+    wait = _wait_seconds(args.get("wait_seconds"))
+    if not wait:
+        return ok(checked(client.get_document_status(uid)))
+
+    started = time.monotonic()
+
+    def elapsed() -> int:
+        return math.floor(time.monotonic() - started + 0.5)
+
+    try:
+        status = client.wait_for_document(uid, attempt_id=attempt, until=dimension, timeout_ms=1000 * wait)
+    except DocumentWaitTimeoutError as exc:
+        if exc.last_status is None:
+            raise
+        return ok({
+            **checked(exc.last_status), "waited_seconds": elapsed(), "still_running": True,
+            "next": "The document is still processing. Call document_status again with document_uid, attempt_id, and wait_seconds to keep waiting.",
+        })
+    except (DocumentSupersededError, DocumentIncompleteError, ReadinessNotRequestedError, ReadinessUnknownError) as exc:
+        last_status = checked(exc.last_status)
+        return ok({
+            "error": str(exc), "code": exc.body["code"], "document_uid": uid,
+            **{key: getattr(exc, key) for key in ("expected_attempt_id", "observed_attempt_id", "dimension")
+               if hasattr(exc, key)},
+            "last_status": last_status, "waited_seconds": elapsed(), "retriable": False,
+        })
+    return ok({**checked(status), "waited_seconds": elapsed()})
+
+
+def _job_status(client: Any, job_id: str, wait_seconds: Any) -> str:
+    """MCP's bounded polling contract; Hermes has no tool-progress channel."""
+    wait = _wait_seconds(wait_seconds)
     started = time.monotonic()
     job = client.get_job(job_id)
     if not wait:
@@ -376,6 +482,9 @@ def handle_ingest(rt: Runtime, args: dict[str, Any]) -> str:
             return ok(_ingest_ontology_only(client, "/ingest/session", content, fields))
         return ok(client.ingest_session(content, **fields))
 
+    if action == "document_status":
+        return _document_status(client, args)
+
     if action == "job_status":
         job_id = args.get("job_id")
         if job_id:
@@ -388,7 +497,7 @@ def handle_ingest(rt: Runtime, args: dict[str, Any]) -> str:
 
 
 def _ingest_ontology_only(client: Any, path: str, content: str, fields: dict[str, Any]) -> Any:
-    """mindgraph-sdk (through 0.17) ``ingest_document``/``ingest_session`` have no
+    """mindgraph-sdk 0.22 ``ingest_document``/``ingest_session`` have no
     ``ontology_only`` parameter, so this one request is built here; the body keys
     match what the SDK methods send."""
     body = {"content": content, **_compact(fields), "ontology_only": True}

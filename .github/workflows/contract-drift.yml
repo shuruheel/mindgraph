@@ -17,6 +17,10 @@ on:
       - mcp_contract.json
       - "scripts/**"
       - "handlers_*.py"
+      - navigation.py
+      - dispatch.py
+      - governance.py
+      - runtime.py
       - memory_tool.py
       - render.py
       - "tests/fixtures/**"

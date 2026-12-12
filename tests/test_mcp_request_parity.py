@@ -3,7 +3,7 @@
 ``tests/fixtures/mcp_requests.json`` is recorded by ``scripts/gen_mcp_fixtures.mjs``
 from the MCP server's own ``handleTool`` (general profile). Each case is replayed
 here through ``dispatch.handle_tool`` with a real ``mindgraph.MindGraph`` client on
-a mocked transport that answers every request with ``{}``, as the recorder does.
+a mocked transport using the same response as the recorder.
 No governance gate is passed, matching the recorder (the MCP gate runs outside
 ``handleTool``).
 """
@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
-from hermes_mindgraph_plugin.dispatch import handle_tool
+from hermes_mindgraph_plugin.dispatch import contract, handle_tool
 from hermes_mindgraph_plugin.memory_tool import MemoryRuntimeConfig
 from hermes_mindgraph_plugin.results import is_error
 from hermes_mindgraph_plugin.runtime import Runtime
@@ -53,7 +53,7 @@ def _replay(case: dict[str, Any]) -> list[dict[str, Any]]:
                 "body": json.loads(request.content) if request.content else None,
             }
         )
-        return httpx.Response(200, json={})
+        return httpx.Response(200, json=case.get("response", {}))
 
     client = MindGraph(FIXTURES["base_url"], api_key="mg_test", max_retries=0)
     # The SDK builds its own httpx client; swap in one on the mock transport with
@@ -74,15 +74,26 @@ def _replay(case: dict[str, Any]) -> list[dict[str, Any]]:
     )
     config = MemoryRuntimeConfig(agent_id=FIXTURES["agent_id"])
     # The dispatcher injects agent_id itself, as the MCP's tools/call wrapper does.
-    result = handle_tool(rt, None, config, case["tool"], dict(case["args"]))
+    try:
+        result = handle_tool(rt, None, config, case["tool"], dict(case["args"]))
+    finally:
+        rt.close()
     assert not is_error(result), result
+    if "rendered" in case:
+        assert json.loads(result)["result"] == case["rendered"]
     return sent
 
 
 def test_fixtures_cover_the_canonical_calls():
+    assert {case["tool"] for case in FIXTURES["cases"]} == {tool["name"] for tool in contract()["tools"]}
+    assert FIXTURES["mcp_version"] == contract()["mcp_version"]
     ids = {case["id"] for case in FIXTURES["cases"]}
     assert {"retrieve_context_default", "retrieve_context_as_of_exhaustive", "retrieve_context_json"} <= ids
     assert all(case["requests"] for case in FIXTURES["cases"])
+    assert {
+        "navigate_search", "navigate_context", "retrieve_known_on", "retrieve_merge_defaults", "retrieve_epistemic",
+        "retrieve_forage", "retrieve_pareto", "retrieve_atms", "retrieve_cycles", "retrieve_thematic",
+    } <= {case["id"] for case in FIXTURES["cases"] if "rendered" in case}
 
 
 @pytest.mark.parametrize("case", FIXTURES["cases"], ids=lambda case: case["id"])

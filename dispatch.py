@@ -18,6 +18,7 @@ from .governance import GovernanceGate
 from .handlers_read import handle_ingest, handle_ontology, handle_retrieve, handle_series_query, handle_synthesize
 from .handlers_write import handle_capture, handle_commit, handle_plan, handle_reason, handle_remember
 from .memory_tool import MemoryRuntimeConfig, handle_memory_tool
+from .navigation import handle_navigate
 from .results import dumps, err, tool_error
 from .runtime import Runtime
 
@@ -31,6 +32,7 @@ _HANDLERS: dict[str, Callable[[Runtime, dict[str, Any]], str]] = {
     "mindgraph_commit": handle_commit,
     "mindgraph_plan": handle_plan,
     "mindgraph_retrieve": handle_retrieve,
+    "mindgraph_navigate": handle_navigate,
     "mindgraph_remember": handle_remember,
     "mindgraph_series_query": handle_series_query,
     "mindgraph_ingest": handle_ingest,

@@ -28,6 +28,7 @@ HANDLERS = {
     "mindgraph_plan": ("handlers_write.py", "handle_plan"),
     "mindgraph_remember": ("handlers_write.py", "handle_remember"),
     "mindgraph_retrieve": ("handlers_read.py", "handle_retrieve"),
+    "mindgraph_navigate": ("navigation.py", "handle_navigate"),
     "mindgraph_series_query": ("handlers_read.py", "handle_series_query"),
     "mindgraph_ingest": ("handlers_read.py", "handle_ingest"),
     "mindgraph_synthesize": ("handlers_read.py", "handle_synthesize"),
@@ -88,6 +89,14 @@ def _contract() -> dict:
 
 def test_every_contract_tool_has_a_handler():
     assert {tool["name"] for tool in _contract()["tools"]} == set(HANDLERS)
+
+
+def test_wait_descriptions_match_the_final_result_only_host():
+    for tool in _contract()["tools"]:
+        wait = tool["parameters"]["properties"].get("wait_seconds")
+        if wait:
+            assert "reporting progress" not in wait["description"]
+            assert "still_running" in wait["description"]
 
 
 def test_general_instructions_are_complete_and_exclude_local_adapter_capabilities():

@@ -1,14 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 (2026-12-12)
 
-- Live acceptance accepts a remember acknowledgement whose vector is still owed (`searchable.vector_pending`): MindGraph Cloud now answers `remember` before the vector is stored.
+This release brings the 12 general tools in MCP 0.40.0 to Hermes. Update the plugin with its dependencies to install `mindgraph-sdk>=0.22.0,<0.23`. Hermes 0.22.0 remains the minimum host version.
 
-- Sync released MCP 0.29 instructions through its pure builder. Preserve server-default source text on explicit context tools, accurate canonical topic accounting and the hard character limit; omit repository-local handle actions unavailable in Hermes.
+### Added
 
-- Keep actual current successor assertions ahead of relevant retired aliases. Require unambiguous reciprocal server annotations; preserve context limits and avoid repeated heads when no new history fits.
-- Tighten recall relevance, scope open-work briefs and use direct retrieval within the existing deadline. Preserve structured assertions, full timestamps and server current/later-statement cues.
-- Complete capture/job/mirror acceptance gates and add conservative, source-bound historical-budget scoring; preserve closed private-run failures.
+- `mindgraph_navigate` searches, opens and follows graph handles. Each conversation keeps its own continuation and working-set tokens in memory.
+- `mindgraph_retrieve` adds foraging, epistemic support, Pareto paths, supporting assumptions, cycles, thematic neighbors, curation counts and possible duplicate pairs. Context reads support `include_forage` and `known_on`. A server that ignores the recorded date cannot supply a historical answer.
+- `mindgraph_plan get_decisions` links to project decisions for human review. `mindgraph_ingest document_status` checks lexical, vector or extraction readiness and can wait up to 50 seconds for a specific attempt.
+- `mindgraph_remember` accepts `async_embed: false` to wait for vector indexing. With the server default, check `searchable.vector_pending` before depending on vector search.
+
+### Changed
+
+- Recall favors the current assertion when an older name matches. When both records agree on a single replacement, history uses the verified replacement's label and date. Explicit context reads follow the server's source-text default unless you set `include_chunks`.
+- Transcript delivery uses the SDK's idempotency key and retains recovery by transcript tag. Tests cover capture, job delivery and built-in memory mirroring. The earlier live source-attribution qualification remains unresolved.
 
 ## 1.3.0 (2026-11-17)
 

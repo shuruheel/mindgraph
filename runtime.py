@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from mindgraph import MindGraph
 
+from .navigation import NavigationSessions
+
 DEFAULT_BASE_URL = "https://api.mindgraph.cloud"
+DEFAULT_DASHBOARD_URL = "https://mindgraph.cloud"
 DEFAULT_AGENT_ID = "hermes"
 HARNESS = "hermes"
 
@@ -49,6 +52,8 @@ class Runtime:
     timeout: float = 15.0
     max_retries: int = 1
     client: Optional[Any] = None
+    dashboard_url: str = DEFAULT_DASHBOARD_URL
+    navigation: NavigationSessions = field(default_factory=NavigationSessions, init=False, repr=False)
 
     def __post_init__(self) -> None:
         if self.client is None:

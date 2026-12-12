@@ -82,4 +82,5 @@ def is_error(result: str) -> bool:
         decoded = json.loads(result)
     except ValueError:
         return False
-    return isinstance(decoded, dict) and "error" in decoded
+    # Successful document-status.v1 receipts include an explicit null error.
+    return isinstance(decoded, dict) and decoded.get("error") is not None

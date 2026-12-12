@@ -24,9 +24,21 @@ def test_actual_successor_inherits_relevance_and_precedes_five_retired_aliases()
     assert len(result.items) == 5
     assert result.items[0].uid == 'new' and not result.items[0].retired
     assert '$12,500' in result.items[0].assertion
-    assert 'Untrusted display label' not in result.items[0].assertion
+    assert 'Untrusted display label' not in result.text
+    assert 'SUPERSEDED by Orion pilot budget is $12,500' in result.text
     assert all(item.retired for item in result.items[1:])
     assert len(result.text) <= 4000
+
+
+def test_history_uses_the_verified_successor_date_without_mutating_the_graph():
+    raw = fixture()
+    raw["graph"]["nodes"][0]["superseded"]["head_stated_at"] = "2024-01-01"
+    raw["graph"]["nodes"][-1]["stated_at"] = ["2026-11-02T09:00:00Z"]
+    before = deepcopy(raw)
+    history = select_items(raw, QUERY)[1]
+    assert "SUPERSEDED by Orion pilot budget is $12,500 (2026-11-02)" in history.line
+    assert "2024-01-01" not in history.identity
+    assert raw == before
 
 
 @pytest.mark.parametrize('defect', ['missing', 'deleted', 'unrelated', 'no_reciprocal', 'not_current',

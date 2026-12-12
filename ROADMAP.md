@@ -1,11 +1,14 @@
 # Hermes memory integration roadmap
 
-Updated 2026-11-18. Source integration, deployment and live acceptance are separate
+Updated 2026-12-12. Source integration, deployment and live acceptance are separate
 milestones. The [latest private qualification](deploy/hermes-lab/FIELD-CORRECTION-ACCEPTANCE-2026-11-18.md)
-is failed and closed. Plugin version remains 1.3.0; newer source changes are unreleased.
+failed and remains closed. The 1.4.0 compatibility work does not repeat that live evaluation.
 
 ## Delivered source and validation
 
+- Version 1.4.0 tracks the 12 general tools in MCP 0.40.0 with Python SDK 0.22.
+  The fixtures compare 54 HTTP request cases and ten rendered responses. Host tests use
+  the Hermes loader and memory manager against a local test server.
 - Capture durability, turn attribution, timestamp/framing preservation and real
   Hermes hook/CLI coverage are integrated.
 - Current-successor selection and MCP 0.29 tool/instruction contracts are merged

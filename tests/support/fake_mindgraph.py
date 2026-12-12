@@ -24,6 +24,7 @@ class FakeMindGraph:
         self.documents: list[dict[str, Any]] = []
         # What /retrieve/context answers; a callable receives the request body.
         self.context: Any = {"graph": {"nodes": [], "edges": []}, "chunks": [], "articles": []}
+        self.navigation: Any = {}
         self.work: Any = {"status": "no_eligible_work"}
         self.governance: dict[str, Any] = {"decision": "permit"}
         # Per-path scripted failures, consumed in order: an HTTP status, or
@@ -109,6 +110,8 @@ class FakeMindGraph:
             return 404, {"error": "job not found", "code": "not_found"}
         if path == "/retrieve/context":
             return 200, self.context(body) if callable(self.context) else self.context
+        if path == "/navigate":
+            return 200, self.navigation(body) if callable(self.navigation) else self.navigation
         if path == "/agent/plan":
             return 200, self.work
         if path in ("/memory/remember", "/memory/forget"):

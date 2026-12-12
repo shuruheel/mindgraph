@@ -1,7 +1,7 @@
 manifest_version: 1
 name: mindgraph
-version: 1.3.0
-description: "MindGraph — typed knowledge-graph memory: bounded per-message recall, session transcript capture, and the mindgraph-mcp general tool surface (capture, reason, commit, plan, retrieve, remember, ingest, synthesize, ontology)."
+version: 1.4.0
+description: "MindGraph provides bounded recall, session capture, graph navigation and the 12 general tools from mindgraph-mcp."
 author: Shan Rizvi
 requires_hermes: ">=0.22.0"
 
@@ -21,6 +21,7 @@ hooks:
 
 # Optional (not prompted; set in the profile's .env):
 #   MINDGRAPH_BASE_URL      API endpoint (default https://api.mindgraph.cloud)
+#   MINDGRAPH_DASHBOARD_URL Web links for project decisions (default https://mindgraph.cloud)
 #   MINDGRAPH_AGENT_ID      provenance tag on writes (default hermes)
 #   MINDGRAPH_ORG_ID        org header for multi-org keys
 #   MINDGRAPH_GOVERNANCE    "off" skips the per-call governance checkpoint

@@ -280,7 +280,7 @@ def test_tool_calls_pass_the_governance_gate(secrets):
 def test_tool_schemas_are_the_mcp_general_profile(secrets):
     provider, _ = make_provider(secrets)
     names = [schema["name"] for schema in provider.get_tool_schemas()]
-    assert names[:11] == [tool["name"] for tool in dispatch.contract()["tools"]]
+    assert names == [tool["name"] for tool in dispatch.contract()["tools"]]
     assert "mindgraph_code" not in names and "mindgraph_sync" not in names
     for schema in provider.get_tool_schemas():
         assert set(schema) >= {"name", "description", "parameters"}
