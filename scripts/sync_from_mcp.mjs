@@ -60,7 +60,8 @@ const tools = toolsForProfile("general").map((tool) => {
   // Hermes returns the final tool result; its provider API has no progress channel.
   if (parameters.properties?.wait_seconds) {
     parameters.properties.wait_seconds.description = parameters.properties.wait_seconds.description
-      .replace(", reporting progress,", ",");
+      .replace(", reporting progress,", ",")
+      .replace(" reporting progress instead", " instead");
   }
   if (Array.isArray(parameters.required)) {
     parameters.required = parameters.required.filter((key) => !HERMES_OMITTED.includes(key));

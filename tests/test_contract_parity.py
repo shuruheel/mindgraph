@@ -91,6 +91,14 @@ def test_every_contract_tool_has_a_handler():
     assert {tool["name"] for tool in _contract()["tools"]} == set(HANDLERS)
 
 
+def test_wait_descriptions_match_the_final_result_only_host():
+    for tool in _contract()["tools"]:
+        wait = tool["parameters"]["properties"].get("wait_seconds")
+        if wait:
+            assert "reporting progress" not in wait["description"]
+            assert "still_running" in wait["description"]
+
+
 def test_general_instructions_are_complete_and_exclude_local_adapter_capabilities():
     instructions = _contract()["instructions"]
     assert "`hybrid`; `document_index`" in instructions

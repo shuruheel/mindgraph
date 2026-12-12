@@ -1121,7 +1121,7 @@
             "type": "number",
             "minimum": 0,
             "maximum": 50,
-            "description": "job_status with job_id, or document_status with document_uid: wait up to this many seconds (max 50) reporting progress instead of returning at once. If still running at the end, returns still_running: true; call again to keep waiting."
+            "description": "job_status with job_id, or document_status with document_uid: wait up to this many seconds (max 50) instead of returning at once. If still running at the end, returns still_running: true; call again to keep waiting."
           },
           "format": {
             "type": "string",

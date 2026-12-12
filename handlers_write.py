@@ -61,7 +61,9 @@ def handle_remember(rt: Runtime, args: dict[str, Any]) -> str:
             options["on_near_duplicate"] = args["on_near_duplicate"]
         if isinstance(args.get("props"), dict):
             options["props"] = args["props"]
-        if isinstance(args.get("async_embed"), bool):
+        if "async_embed" in args:
+            if not isinstance(args["async_embed"], bool):
+                return err("async_embed must be a boolean")
             options["async_embed"] = args["async_embed"]
         if isinstance(agent_id, str):
             options["agent_id"] = agent_id

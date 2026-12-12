@@ -23,6 +23,7 @@ from mindgraph import (
     DocumentIncompleteError,
     DocumentSupersededError,
     DocumentWaitTimeoutError,
+    MindGraphError,
     ReadinessNotRequestedError,
     ReadinessUnknownError,
 )
@@ -343,9 +344,19 @@ def _document_status(client: Any, args: dict[str, Any]) -> str:
     attempt = args.get("attempt_id")
     if "attempt_id" in args and (not isinstance(attempt, str) or not attempt):
         return err("attempt_id must be a non-empty string when provided")
+
+    def checked(status: Any) -> dict[str, Any]:
+        # The SDK validates the receipt shape and attempt. Also bind it to this document.
+        if not isinstance(status, dict) or status.get("document_uid") != uid:
+            raise MindGraphError(
+                "Document status did not match the requested document", 200,
+                {"code": "incompatible_response", "retriable": False},
+            )
+        return status
+
     wait = _wait_seconds(args.get("wait_seconds"))
     if not wait:
-        return ok(client.get_document_status(uid))
+        return ok(checked(client.get_document_status(uid)))
 
     started = time.monotonic()
 
@@ -358,17 +369,18 @@ def _document_status(client: Any, args: dict[str, Any]) -> str:
         if exc.last_status is None:
             raise
         return ok({
-            **exc.last_status, "waited_seconds": elapsed(), "still_running": True,
+            **checked(exc.last_status), "waited_seconds": elapsed(), "still_running": True,
             "next": "The document is still processing. Call document_status again with document_uid, attempt_id, and wait_seconds to keep waiting.",
         })
     except (DocumentSupersededError, DocumentIncompleteError, ReadinessNotRequestedError, ReadinessUnknownError) as exc:
+        last_status = checked(exc.last_status)
         return ok({
             "error": str(exc), "code": exc.body["code"], "document_uid": uid,
             **{key: getattr(exc, key) for key in ("expected_attempt_id", "observed_attempt_id", "dimension")
                if hasattr(exc, key)},
-            "last_status": exc.last_status, "waited_seconds": elapsed(), "retriable": False,
+            "last_status": last_status, "waited_seconds": elapsed(), "retriable": False,
         })
-    return ok({**status, "waited_seconds": elapsed()})
+    return ok({**checked(status), "waited_seconds": elapsed()})
 
 
 def _job_status(client: Any, job_id: str, wait_seconds: Any) -> str:

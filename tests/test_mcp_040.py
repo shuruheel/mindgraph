@@ -10,7 +10,7 @@ from hermes_mindgraph_plugin.dispatch import handle_tool
 from hermes_mindgraph_plugin.governance import tool_mutability
 from hermes_mindgraph_plugin.memory_tool import MemoryRuntimeConfig
 from hermes_mindgraph_plugin.runtime import Runtime
-from mindgraph import DocumentWaitTimeoutError, MindGraph, MindGraphError
+from mindgraph import DocumentSupersededError, DocumentWaitTimeoutError, MindGraph, MindGraphError
 
 
 def call(runtime, tool, **args):
@@ -23,6 +23,13 @@ def test_read_classification_is_action_aware():
     assert tool_mutability("mindgraph_ingest", "document_status") == "read"
     assert tool_mutability("mindgraph_ingest", "document") == "write"
     assert tool_mutability("mindgraph_remember", "remember") == "write"
+
+
+@pytest.mark.parametrize("value", ["false", None, 0, 1])
+def test_invalid_embedding_mode_never_writes(runtime, fake_client, value):
+    result = call(runtime, "remember", action="remember", text="note", async_embed=value)
+    assert result == {"error": "async_embed must be a boolean"}
+    assert not fake_client.calls
 
 
 def test_navigation_tokens_are_independent_opaque_and_scoped(runtime, fake_client):
@@ -160,6 +167,20 @@ def test_document_wait_is_bounded_and_never_resubmits(runtime, fake_client):
     ]
     fake_client.responses["wait_for_document"] = DocumentWaitTimeoutError("doc", None, None)
     assert call(runtime, "ingest", action="document_status", document_uid="doc", wait_seconds=1)["code"] == "document_wait_timeout"
+
+
+@pytest.mark.parametrize("kind", ["immediate", "ready", "timeout", "superseded"])
+def test_document_status_never_reports_another_document(runtime, fake_client, kind):
+    status = {"document_uid": "other-document", "attempt_id": "private-attempt"}
+    reply = status
+    if kind == "timeout":
+        reply = DocumentWaitTimeoutError("doc", None, status)
+    if kind == "superseded":
+        reply = DocumentSupersededError("doc", "wanted", "private-attempt", status)
+    fake_client.responses["get_document_status" if kind == "immediate" else "wait_for_document"] = reply
+    result = call(runtime, "ingest", action="document_status", document_uid="doc", wait_seconds=0 if kind == "immediate" else 1)
+    assert result["code"] == "incompatible_response"
+    assert "private-attempt" not in str(result) and "other-document" not in str(result)
 
 
 @pytest.mark.parametrize(("observed", "state", "code"), [
