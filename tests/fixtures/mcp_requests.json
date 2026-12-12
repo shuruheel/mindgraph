@@ -1,5 +1,5 @@
 {
-  "mcp_version": "0.29.0",
+  "mcp_version": "0.40.0",
   "base_url": "http://mindgraph.test",
   "agent_id": "hermes",
   "invocation_context": {
@@ -7,6 +7,793 @@
     "harnessTurnId": "1"
   },
   "cases": [
+    {
+      "id": "retrieve_known_on",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "context",
+        "query": "q",
+        "known_on": " 2026-10-10 ",
+        "include_forage": false
+      },
+      "response": {
+        "known_on": {
+          "date": "2026-10-10",
+          "changed_since": 1,
+          "expansion": "skipped",
+          "pool_short": true
+        },
+        "context_text": "Decision [n:tea]"
+      },
+      "rendered": "Recorded-time read: what this graph held by 2026-10-10, of what is still kept. 1 returned item changed after that date and shows current content, not the earlier wording. Related items were not followed. Fewer items than requested: the date left out later candidates.\n\nDecision [n:tea]",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/retrieve/context",
+          "body": {
+            "query": "q",
+            "known_on": "2026-10-10",
+            "include_forage": false,
+            "graph_expansion_limit": 3,
+            "graph_max_depth": 2,
+            "format": "text",
+            "max_tokens": 6000
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_include_forage",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "context",
+        "query": "q",
+        "include_forage": true
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/retrieve/context",
+          "body": {
+            "query": "q",
+            "include_forage": true,
+            "graph_expansion_limit": 3,
+            "graph_max_depth": 2,
+            "format": "text",
+            "max_tokens": 6000
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_counts",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "curation_counts",
+        "limit": 3
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/retrieve",
+          "body": {
+            "action": "curation_counts"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_merge_defaults",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "merge_candidates"
+      },
+      "response": [
+        {
+          "edge_uid": "e1",
+          "node_a_uid": "a1",
+          "node_a_label": "Tea",
+          "node_a_truth_status": "asserted",
+          "node_b_uid": "b2",
+          "node_b_label": "Chai",
+          "node_b_truth_status": "superseded"
+        }
+      ],
+      "rendered": "# Possible duplicates (1)\n\n- [e1] Tea [a1] (asserted) ↔ Chai [b2] (superseded)",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/retrieve",
+          "body": {
+            "action": "merge_candidates",
+            "limit": 20
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_merge_page",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "merge_candidates",
+        "limit": 5,
+        "offset": 3,
+        "format": "json"
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/retrieve",
+          "body": {
+            "action": "merge_candidates",
+            "limit": 5,
+            "offset": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_epistemic",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "epistemic_support",
+        "start_uid": "c1",
+        "k": 3,
+        "max_depth": 4
+      },
+      "response": {
+        "mode": "epistemic_support",
+        "survival_status": "partial",
+        "has_broken_dependency": true,
+        "chains": [
+          {
+            "node_uids": [
+              "a",
+              "b"
+            ],
+            "labels": [
+              "Study",
+              "Claim"
+            ],
+            "derived_confidence": 0.6,
+            "support_cost": 2,
+            "hop_count": 1
+          }
+        ]
+      },
+      "rendered": "# Graph traversal (epistemic_support)\n\n## Epistemic Support Summary\n- survival_status: partial\n- has_broken_dependency: true\n- score_semantics: ranking_triage_not_bayesian_posterior (ranking/triage only, not a calibrated Bayesian posterior)\n\n## Support Chains\n1. Study → Claim (score 0.600, cost 2.000, 1 hop)\n   uids: a → b",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/traverse",
+          "body": {
+            "action": "epistemic_support",
+            "start_uid": "c1",
+            "k": 3,
+            "max_hops": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_forage",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "forage",
+        "query": "docs",
+        "limit": 7,
+        "as_of": " 2026-06 "
+      },
+      "response": {
+        "mode": "forage",
+        "stop_reason": "limit",
+        "returned_count": 1,
+        "bridge_count": 1,
+        "inhibited_count": 2,
+        "items": [
+          {
+            "uid": "a1",
+            "node_type": "Decision",
+            "label": "Tea",
+            "score": 0.8,
+            "summary": "Green tea"
+          }
+        ]
+      },
+      "rendered": "# Memory forage\n\n## Forage Summary\n- stop_reason: limit\n- returned_count: 1, bridge_count: 1, inhibited_count: 2\n\n## Items\n1. [Decision] Tea (a1, score 0.80)\n   Green tea",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/retrieve",
+          "body": {
+            "action": "forage",
+            "query": "docs",
+            "k": 7,
+            "occurred_before": "2026-06~"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_forage_time",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "forage",
+        "query": "docs",
+        "k": 2,
+        "limit": 4,
+        "as_of": "2026-06-08T06:00:00Z"
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/retrieve",
+          "body": {
+            "action": "forage",
+            "query": "docs",
+            "k": 2,
+            "occurred_before": "2026-06-08T06:00:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_pareto",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "pareto_paths",
+        "start_uid": "a",
+        "end_uid": "b",
+        "max_depth": 2
+      },
+      "response": {
+        "mode": "pareto_paths",
+        "frontier": [
+          {
+            "node_uid": "a",
+            "label": "Tea",
+            "uncertainty_tier": 0,
+            "staleness_tier": 1,
+            "hub_dilution_tier": 2
+          }
+        ]
+      },
+      "rendered": "# Graph traversal (pareto_paths)\n\n## Pareto Frontier\n1. Tea (a) — uncertainty=0, staleness=1, hub_dilution=2",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/traverse",
+          "body": {
+            "action": "pareto_paths",
+            "start_uid": "a",
+            "end_uid": "b",
+            "max_hops": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_atms",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "atms_support",
+        "start_uid": "c",
+        "target_uids": [
+          "d"
+        ],
+        "max_depth": 3
+      },
+      "response": {
+        "mode": "atms_support",
+        "targets": [
+          {
+            "node_uid": "a",
+            "label": "Tea",
+            "status": "supported",
+            "witness_limit_reached": true,
+            "minimal_witnesses": [
+              {
+                "assumption_uids": [
+                  "x",
+                  "y"
+                ],
+                "labels": [
+                  "Hot",
+                  "Cold"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "rendered": "# Graph traversal (atms_support)\n\n## ATMS Support\n1. Tea (a) — status: supported (1 minimal environments) [witness limit reached]\n   witness: Hot ∧ Cold (x, y)",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/traverse",
+          "body": {
+            "action": "atms_support",
+            "start_uid": "c",
+            "target_uids": [
+              "d"
+            ],
+            "max_hops": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_cycles",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "cycles",
+        "start_uid": "a",
+        "target_uids": [
+          "b"
+        ],
+        "edge_types": [
+          "SUPPORTS"
+        ],
+        "max_depth": 4
+      },
+      "response": {
+        "mode": "cycles",
+        "cycles": [
+          {
+            "node_uids": [
+              "a",
+              "b"
+            ],
+            "labels": [
+              "Tea",
+              "Coffee"
+            ]
+          }
+        ]
+      },
+      "rendered": "# Graph traversal (cycles)\n\n## Strongly Connected Components\n1. Tea ↔ Coffee (a, b)",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/traverse",
+          "body": {
+            "action": "cycles",
+            "start_uid": "a",
+            "target_uids": [
+              "b"
+            ],
+            "edge_types": [
+              "SUPPORTS"
+            ],
+            "max_hops": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "retrieve_thematic",
+      "tool": "mindgraph_retrieve",
+      "args": {
+        "action": "thematic_highways",
+        "start_uid": "a",
+        "max_distance": 0.6,
+        "limit": 5
+      },
+      "response": {
+        "mode": "thematic_highways",
+        "neighbors": [
+          {
+            "node_uid": "a",
+            "label": "Tea",
+            "layer": 1,
+            "distance": 0.17
+          }
+        ]
+      },
+      "rendered": "# Graph traversal (thematic_highways)\n\n## Thematic Highway Neighbors\n1. Tea (a) — layer 1, dist 0.170",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/traverse",
+          "body": {
+            "action": "thematic_highways",
+            "start_uid": "a",
+            "k": 5,
+            "max_distance": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "decisions",
+      "tool": "mindgraph_plan",
+      "args": {
+        "action": "get_decisions",
+        "project_uid": " project/one "
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/v1/projects/project%2Fone/decisions",
+          "body": null
+        }
+      ]
+    },
+    {
+      "id": "remember_wait",
+      "tool": "mindgraph_remember",
+      "args": {
+        "action": "remember",
+        "text": "Blue sky",
+        "async_embed": false
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/memory/remember",
+          "body": {
+            "text": "Blue sky",
+            "async_embed": false,
+            "agent_id": "hermes"
+          }
+        }
+      ]
+    },
+    {
+      "id": "remember_async",
+      "tool": "mindgraph_remember",
+      "args": {
+        "action": "remember",
+        "text": "High clouds",
+        "async_embed": true
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/memory/remember",
+          "body": {
+            "text": "High clouds",
+            "async_embed": true,
+            "agent_id": "hermes"
+          }
+        }
+      ]
+    },
+    {
+      "id": "document_status",
+      "tool": "mindgraph_ingest",
+      "args": {
+        "action": "document_status",
+        "document_uid": "doc/one"
+      },
+      "response": {
+        "contract": "document-status.v1",
+        "document_uid": "doc/one",
+        "attempt_id": "a1",
+        "attempt_state": "completed",
+        "readiness": {
+          "lexical": "ready",
+          "vector": "ready",
+          "extraction": "ready"
+        }
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/ingest/document/doc%2Fone/status",
+          "body": null
+        }
+      ]
+    },
+    {
+      "id": "document_ready",
+      "tool": "mindgraph_ingest",
+      "args": {
+        "action": "document_status",
+        "document_uid": "doc/one",
+        "until": "vector",
+        "attempt_id": "a1",
+        "wait_seconds": 3
+      },
+      "response": {
+        "contract": "document-status.v1",
+        "document_uid": "doc/one",
+        "attempt_id": "a1",
+        "attempt_state": "completed",
+        "readiness": {
+          "lexical": "ready",
+          "vector": "ready",
+          "extraction": "ready"
+        }
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/ingest/document/doc%2Fone/status",
+          "body": null
+        }
+      ]
+    },
+    {
+      "id": "navigate_search",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "search",
+        "query": "compiler",
+        "source": "both",
+        "node_types": [
+          "Claim"
+        ],
+        "limit": 2,
+        "project_uid": "p1"
+      },
+      "response": {
+        "text": "[n:a] Compiler",
+        "token": "page-two"
+      },
+      "rendered": "[n:a] Compiler",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "search",
+            "query": "compiler",
+            "source": "both",
+            "node_types": [
+              "Claim"
+            ],
+            "limit": 2,
+            "project_uid": "p1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_lookup",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "lookup",
+        "name": "Ada"
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "lookup",
+            "name": "Ada"
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_open",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "open",
+        "handles": [
+          "n:a"
+        ],
+        "range": [
+          20,
+          200
+        ]
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "open",
+            "handles": [
+              "n:a"
+            ],
+            "range": [
+              20,
+              200
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_around",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "around",
+        "handles": [
+          "c:a"
+        ],
+        "window": 2
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "around",
+            "handles": [
+              "c:a"
+            ],
+            "window": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_follow",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "follow",
+        "handles": [
+          "n:a"
+        ],
+        "relations": [
+          "SUPPORTS"
+        ],
+        "direction": "out",
+        "depth": 2
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "follow",
+            "handles": [
+              "n:a"
+            ],
+            "relations": [
+              "SUPPORTS"
+            ],
+            "direction": "out",
+            "depth": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_walk",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "walk",
+        "handles": [
+          "e:a"
+        ],
+        "rounds": 2,
+        "budget_tokens": 800
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "walk",
+            "handles": [
+              "e:a"
+            ],
+            "rounds": 2,
+            "budget_tokens": 800
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_check",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "check",
+        "handles": [
+          "n:c"
+        ],
+        "valid_at": "2026-10-01"
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "check",
+            "handles": [
+              "n:c"
+            ],
+            "valid_at": "2026-10-01"
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_more",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "more",
+        "token": "next-page"
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "more",
+            "token": "next-page"
+          }
+        }
+      ]
+    },
+    {
+      "id": "navigate_context",
+      "tool": "mindgraph_navigate",
+      "args": {
+        "move": "context",
+        "new_session": true,
+        "token": "old",
+        "text": "tea",
+        "pin": [
+          "e:a"
+        ],
+        "focus": [
+          "n:b"
+        ],
+        "drop": [
+          "n:c"
+        ]
+      },
+      "response": {
+        "context_text": "Tea",
+        "used_tokens": 80,
+        "working_set": {
+          "token": "held",
+          "turn": 1,
+          "entered": [
+            {
+              "uid": "a",
+              "label": "Tea"
+            }
+          ],
+          "kept": [
+            {
+              "uid": "b"
+            }
+          ],
+          "left": [
+            {
+              "uid": "c",
+              "reason": "dropped"
+            }
+          ],
+          "changed": [
+            {
+              "uid": "d",
+              "standing": "withdrawn"
+            }
+          ],
+          "pins_not_shown": [
+            "e"
+          ]
+        }
+      },
+      "rendered": "working set  ·  turn 1  ·  1 entered, 1 kept, 1 left  ·  80 of 2000 tokens\n\nentered\n[a] Tea\n\nkept\n[b]\n\nleft\n[c]    dropped\n\nchanged\n[d]    withdrawn\n\n1 pinned item(s) not shown\n\nTea\n\nsteer: focus [handle] · pin [handle] · drop [handle] · widen (rounds)",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/navigate",
+          "body": {
+            "action": "context",
+            "text": "tea",
+            "focus": [
+              "n:b"
+            ],
+            "pin": [
+              "e:a"
+            ],
+            "drop": [
+              "n:c"
+            ]
+          }
+        }
+      ]
+    },
     {
       "id": "retrieve_context_default",
       "tool": "mindgraph_retrieve",

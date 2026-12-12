@@ -58,7 +58,7 @@ from .memory_tool import MemoryRuntimeConfig
 from .mirroring import MemoryOutbox
 from .recall import RecallEngine, RecallQuery, load_config
 from .render import render_resume_context
-from .runtime import DEFAULT_AGENT_ID, DEFAULT_BASE_URL, HARNESS, Runtime
+from .runtime import DEFAULT_AGENT_ID, DEFAULT_BASE_URL, DEFAULT_DASHBOARD_URL, HARNESS, Runtime
 
 try:  # RecallStatus drives the "🧠 MindGraph — recalled N memories" line on newer Hermes.
     from agent.memory_provider import RecallStatus
@@ -253,6 +253,7 @@ class MindGraphMemoryProvider(MemoryProvider):
             base_url=base_url,
             agent_id=agent_id,
             org_id=org_id,
+            dashboard_url=(get_secret("MINDGRAPH_DASHBOARD_URL", "") or DEFAULT_DASHBOARD_URL).rstrip("/"),
             session_id=session_id or "",
             platform=str(kwargs.get("platform") or ""),
             agent_context=str(kwargs.get("agent_context") or "primary"),
@@ -573,8 +574,7 @@ class MindGraphMemoryProvider(MemoryProvider):
         extra = (
             {"idempotency_key": f"hermes:{batch.batch_id}"} if _takes_idempotency_key(rt.client.ingest_session) else {}
         )
-        # Role framing for source-backed revision review; mindgraph-sdk 0.17.0
-        # (the minimum) already takes ``context`` and ``occurred_at``.
+        # Role framing for source-backed revision review travels with the original capture time.
         if batch.captured_at:
             extra.update(
                 context=json.dumps({
@@ -772,6 +772,10 @@ class MindGraphMemoryProvider(MemoryProvider):
         rt = self._rt
         if rt is None or not new_session_id:
             return
+        if reset or rewound:
+            rt.navigation.drop(new_session_id)
+        if reset:
+            rt.navigation.drop(rt.session_id)
         if rewound:
             # /undo truncated the transcript without saying how far. Undelivered
             # turns may include what the user retracted, so none are sent.

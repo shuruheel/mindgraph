@@ -98,6 +98,7 @@ def test_the_contract_is_the_general_profile():
         "mindgraph_commit",
         "mindgraph_plan",
         "mindgraph_retrieve",
+        "mindgraph_navigate",
         "mindgraph_remember",
         "mindgraph_series_query",
         "mindgraph_ingest",

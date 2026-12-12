@@ -28,6 +28,7 @@ HANDLERS = {
     "mindgraph_plan": ("handlers_write.py", "handle_plan"),
     "mindgraph_remember": ("handlers_write.py", "handle_remember"),
     "mindgraph_retrieve": ("handlers_read.py", "handle_retrieve"),
+    "mindgraph_navigate": ("navigation.py", "handle_navigate"),
     "mindgraph_series_query": ("handlers_read.py", "handle_series_query"),
     "mindgraph_ingest": ("handlers_read.py", "handle_ingest"),
     "mindgraph_synthesize": ("handlers_read.py", "handle_synthesize"),

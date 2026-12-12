@@ -416,7 +416,24 @@ def _hidden_sections(payload: Rec) -> list[_Section]:
     return [_Section(f"Note: {js(hidden)} item(s) were hidden by access scoping.")]
 
 
-def render_context(response: Any, max_chars: Optional[float] = None) -> Optional[str]:
+def known_on_note(response: Any) -> Optional[str]:
+    block = _obj((_obj(response) or {}).get("known_on")) or {}
+    date = _str(block.get("date"))
+    if not date or not date.strip():
+        return None
+    parts = [f"Recorded-time read: what this graph held by {date}, of what is still kept."]
+    changed = _num(block.get("changed_since"))
+    if changed and changed > 0:
+        noun, verb = ("item", "shows") if changed == 1 else ("items", "show")
+        parts.append(f"{js(changed)} returned {noun} changed after that date and {verb} current content, not the earlier wording.")
+    if block.get("expansion") == "skipped":
+        parts.append("Related items were not followed.")
+    if block.get("pool_short") is True:
+        parts.append("Fewer items than requested: the date left out later candidates.")
+    return " ".join(parts)
+
+
+def render_context(response: Any, max_chars: Optional[float] = None, *, note: Optional[str] = None) -> Optional[str]:
     """Render a /retrieve/context response."""
     payload = _obj(response)
     if payload is None:
@@ -426,8 +443,10 @@ def render_context(response: Any, max_chars: Optional[float] = None) -> Optional
     # dated items, supersession and conflict markers, a hard token budget.
     # Pass it through under the character guard; the local renderer below
     # serves older servers.
+    prefix = f"{note}\n\n" if note else ""
     server_text = payload.get("context_text")
     if isinstance(server_text, str) and server_text:
+        server_text = prefix + server_text
         budget = render_budget(max_chars)
         if budget is not None and len(server_text) > budget:
             marker = f"\n[truncated to {budget} characters]"
@@ -481,12 +500,12 @@ def render_context(response: Any, max_chars: Optional[float] = None) -> Optional
     sections.extend(_policy_sections(payload, state))
     sections.extend(_hidden_sections(payload))
     if not sections:
-        return "No results found for this search."
+        return prefix + "No results found for this search."
     if not nodes and not articles and not chunks:
         # Policies, hidden counts and infra notes still render: an access-filtered
         # result must not read as "nothing exists".
-        return _assemble("# Retrieved context\n\nNo graph results matched this search.", sections, state, max_chars)
-    return _assemble("# Retrieved context", sections, state, max_chars)
+        return _assemble(prefix + "# Retrieved context\n\nNo graph results matched this search.", sections, state, max_chars)
+    return _assemble(prefix + "# Retrieved context", sections, state, max_chars)
 
 
 def _resume_entry(raw: Any, state: _State, fallback_type: str) -> Optional[str]:
@@ -615,6 +634,116 @@ def render_node_list(
     return _assemble(f"# {title} ({count})", sections, state, max_chars)
 
 
+def render_merge_candidates(response: Any, max_chars: Optional[float] = None) -> Optional[str]:
+    """Keep both node identities and the edge together, even under a small budget."""
+    if not isinstance(response, list):
+        return None
+    state = _State()
+    items = []
+    for pair in response:
+        if not isinstance(pair, dict) or not all(_str(pair.get(k)) for k in ("node_a_uid", "node_b_uid", "edge_uid")):
+            return None
+        sides = []
+        for key in ("node_a", "node_b"):
+            label = _clip(pair.get(key + "_label"), 64, state)
+            status = _str(pair.get(key + "_truth_status"))
+            side = (label + " " if label else "") + f"[{pair[key + '_uid']}]"
+            sides.append(side + (f" ({status})" if status else ""))
+        items.append(f"- [{pair['edge_uid']}] {sides[0]} ↔ {sides[1]}")
+    return _assemble(f"# Possible duplicates ({len(items)})", [_Section("", items)], state, max_chars)
+
+
+def _records(values: Any) -> list[Rec]:
+    return [v for v in _list(values) if isinstance(v, dict)]
+
+
+def _support_sections(body: Rec) -> list[_Section]:
+    status = _str(body.get("survival_status")) or "unknown"
+    semantics = _str(body.get("score_semantics")) or "ranking_triage_not_bayesian_posterior"
+    summary = [
+        f"- survival_status: {status}",
+        f"- has_broken_dependency: {js(bool(body.get('has_broken_dependency')))}",
+        f"- score_semantics: {semantics} (ranking/triage only, not a calibrated Bayesian posterior)",
+    ]
+    items = []
+    for i, chain in enumerate(_records(body.get("chains")), 1):
+        uids = " → ".join(map(js, _list(chain.get("node_uids"))))
+        labels = " → ".join(map(js, _list(chain.get("labels"))))
+        fields = []
+        for key, name in (("derived_confidence", "score"), ("support_cost", "cost")):
+            value = _num(chain.get(key))
+            if value is not None:
+                fields.append(f"{name} {value:.3f}")
+        hops = _num(chain.get("hop_count"))
+        if hops is not None:
+            fields.append(f"{js(hops)} {'hop' if hops == 1 else 'hops'}")
+        row = f"{i}. {labels or uids or '(chain)'}" + (f" ({', '.join(fields)})" if fields else "")
+        items.append(row + (f"\n   uids: {uids}" if labels and uids else ""))
+    return [
+        _Section("## Epistemic Support Summary", summary),
+        _Section("## Support Chains", items or ["(no surviving support chains)"]),
+    ]
+
+
+def _forage_sections(body: Rec, state: _State) -> list[_Section]:
+    items = []
+    for i, item in enumerate(_records(body.get("items")), 1):
+        uid = _str(item.get("uid")) or "?"
+        label = _clip(item.get("label"), LABEL_MAX, state) or uid
+        summary = _clip(item.get("summary"), SUMMARY_MAX, state)
+        score = _num(item.get("score"))
+        meta = f", score {score:.2f}" if score is not None else ""
+        row = f"{i}. [{_str(item.get('node_type')) or 'Node'}] {label} ({uid}{meta})"
+        items.append(row + (f"\n   {summary}" if summary else ""))
+    counts = {"returned_count": len(items), "bridge_count": 0, "inhibited_count": 0}
+    totals = ", ".join(f"{key}: {js(body.get(key, default))}" for key, default in counts.items())
+    return [
+        _Section("## Forage Summary", [f"- stop_reason: {_str(body.get('stop_reason')) or 'unknown'}", f"- {totals}"]),
+        _Section("## Items", items or ["(no items found)"]),
+    ]
+
+
+def _graph_section(body: Rec, state: _State) -> Optional[_Section]:
+    """Keep each result with its evidence, including limit warnings and stable ids."""
+    mode = body.get("mode")
+    items = []
+    if mode == "pareto_paths":
+        for i, node in enumerate(_records(body.get("frontier")), 1):
+            uid = _str(node.get("node_uid")) or "?"
+            tiers = ", ".join(f"{k}={node.get(k + '_tier', '?')}" for k in ("uncertainty", "staleness", "hub_dilution"))
+            items.append(f"{i}. {_str(node.get('label')) or uid} ({uid}) — {tiers}")
+        return _Section("## Pareto Frontier", items or ["(empty frontier)"])
+    if mode == "atms_support":
+        for i, target in enumerate(_records(body.get("targets")), 1):
+            uid = _str(target.get("node_uid")) or "?"
+            label = _clip(target.get("label"), LABEL_MAX, state) or uid
+            witnesses = _records(target.get("minimal_witnesses"))
+            status = _str(target.get("status")) or "unknown"
+            row = f"{i}. {label} ({uid}) — status: {status} ({len(witnesses)} minimal environments)"
+            if target.get("witness_limit_reached") is True:
+                row += " [witness limit reached]"
+            for witness in witnesses:
+                uids = _list(witness.get("assumption_uids"))
+                desc = " ∧ ".join(map(js, _list(witness.get("labels")) or uids))
+                row += f"\n   witness: {desc}" + (f" ({', '.join(map(js, uids))})" if uids else "")
+            items.append(row)
+        return _Section("## ATMS Support", items or ["(no targets)"])
+    if mode == "cycles":
+        for i, cycle in enumerate(_records(body.get("cycles")), 1):
+            uids = _list(cycle.get("node_uids"))
+            route = " ↔ ".join(map(js, _list(cycle.get("labels")) or uids))
+            items.append(f"{i}. {route} ({', '.join(map(js, uids))})")
+        return _Section("## Strongly Connected Components", items or ["(no cycles detected)"])
+    if mode == "thematic_highways":
+        for i, node in enumerate(_records(body.get("neighbors")), 1):
+            uid = _str(node.get("node_uid")) or "?"
+            distance = _num(node.get("distance"))
+            dist = f"{distance:.3f}" if distance is not None else "?"
+            items.append(f"{i}. {_str(node.get('label')) or uid} ({uid}) — layer {node.get('layer', '?')}, dist {dist}")
+        return _Section("## Thematic Highway Neighbors", items or ["(no upper-layer neighbors)"])
+    return None
+
+
 def render_traversal(response: Any, max_chars: Optional[float] = None) -> Optional[str]:
     """Render a traversal response: steps, paths, and nodes with relationships."""
     direct_steps = response if isinstance(response, list) else None
@@ -622,6 +751,15 @@ def render_traversal(response: Any, max_chars: Optional[float] = None) -> Option
     if payload is None and direct_steps is None:
         return None
     body = payload or {}
+    mode = body.get("mode")
+    state = _State()
+    if mode == "epistemic_support":
+        return _assemble("# Graph traversal (epistemic_support)", _support_sections(body), state, max_chars)
+    if mode == "forage":
+        return _assemble("# Memory forage", _forage_sections(body, state), state, max_chars)
+    section = _graph_section(body, state)
+    if section is not None:
+        return _assemble(f"# Graph traversal ({mode})", [section], state, max_chars)
     container = _obj(body.get("graph")) or body
     nodes = [n for n in _list(container.get("nodes")) if _is_node_shaped(n)]
     paths = _list(body.get("paths"))
@@ -629,7 +767,6 @@ def render_traversal(response: Any, max_chars: Optional[float] = None) -> Option
     raw_steps = direct_steps if direct_steps is not None else _list(body.get("steps"))
     if not nodes and not paths and not has_steps:
         return None
-    state = _State()
     sections: list[_Section] = []
     label_by_uid = {n["uid"]: _str(n.get("label")) or "?" for n in nodes}
     if paths:

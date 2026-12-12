@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[MindGraph](https://mindgraph.cloud) typed knowledge-graph memory for [Hermes Agent](https://github.com/NousResearch/hermes-agent), as a `MemoryProvider` plugin. The tools are the general profile of the [`mindgraph-mcp`](https://github.com/shuruheel/mindgraph-mcp) server, so a Hermes agent and an MCP client see the same memory surface.
+[MindGraph](https://mindgraph.cloud) typed knowledge-graph memory for [Hermes Agent](https://github.com/NousResearch/hermes-agent), as a `MemoryProvider` plugin. Version 1.4.0 exposes the 12 general tools from [`mindgraph-mcp` 0.40.0](https://github.com/shuruheel/mindgraph-mcp/releases/tag/v0.40.0) using the Python SDK.
 
 ## Install
 
@@ -11,13 +11,15 @@ hermes plugins install mindgraph   # from the Hermes plugin catalog; prompts for
 hermes memory setup                # pick "mindgraph"
 ```
 
-Get an API key at [mindgraph.cloud](https://mindgraph.cloud). Hermes installs the Python dependencies from `pyproject.toml` and requires Hermes 0.22.0 or later.
+Get an API key at [mindgraph.cloud](https://mindgraph.cloud). This plugin requires Hermes 0.22.0 or later. Hermes installs `mindgraph-sdk>=0.22.0,<0.23` from the plugin's `pyproject.toml`.
+The catalog installs its reviewed commit. Check the version on the catalog card before relying on 1.4.0 features. Once the catalog lists 1.4.0, use `hermes plugins update mindgraph` and start a new conversation.
 
 Optional settings, read per profile from Hermes's secret scope (`.env`):
 
 | Variable | Default | Effect |
 |---|---|---|
 | `MINDGRAPH_BASE_URL` | `https://api.mindgraph.cloud` | API endpoint (self-hosted servers) |
+| `MINDGRAPH_DASHBOARD_URL` | `https://mindgraph.cloud` | Base for human review links from `get_decisions`. The plugin does not follow them. |
 | `MINDGRAPH_AGENT_ID` | `hermes` | Provenance stamped on every write |
 | `MINDGRAPH_ORG_ID` | — | Org header for keys with access to several orgs |
 | `MINDGRAPH_GOVERNANCE` | on | `off` skips the per-call governance checkpoint |
@@ -34,7 +36,7 @@ Optional settings, read per profile from Hermes's secret scope (`.env`):
 
 | Hermes hook | MindGraph behaviour |
 |---|---|
-| `system_prompt_block` | Static memory instructions (orient → answer → preserve), identical to the MCP server's, so the prompt stays cacheable. |
+| `system_prompt_block` | Static memory instructions (orient → answer → preserve), adapted from the MCP general profile, so the prompt stays cacheable. |
 | `prefetch` | Recall for the current message (below), plus the open-work brief on a conversation's first turn when there is open work. |
 | `queue_prefetch` | Retries a recall that failed, on its own thread. A healthy conversation makes no extra request. |
 | `sync_turn` | Commits the completed turn to the profile's capture queue on disk. It never waits on the network. |
@@ -77,7 +79,7 @@ A completed turn is written to `$HERMES_HOME/mindgraph/capture.db` (SQLite, mode
 
 - committed turns survive a crash or kill: the next start delivers what was left (turns still waiting on Hermes's own background worker have not yet been committed);
 - an outage delays capture: batches are retried with backoff, oldest first, and stay in order;
-- a request whose outcome is unknown is not ingested twice. The deployed `/ingest/session` does not act on an idempotency key yet, so each batch's tag is in its transcript title (`Hermes session <id> · <tag>`). A batch is marked as possibly sent before its request goes out, and the next attempt, in this process or a later one, looks for the tag among the server's jobs and then among its transcript Documents before it sends again. If neither lookup can answer, the batch waits. Each batch is also sent with an `idempotency_key` when the installed `mindgraph-sdk` has that argument (no published version does yet), so a server that supports the key returns the first transcript on a resend;
+- the SDK sends a stable `idempotency_key` for each batch. A server that recognizes the key can return the original transcript on retry. After an uncertain response the plugin also checks the batch tag in the jobs list and transcript Documents before resending. The batch waits if neither lookup can answer.
 - a request the server refuses outright is parked with its text and tried again at each start;
 - `/undo` removes every queued, undelivered turn of that conversation. A session generation carried through Hermes's background-call context rejects a delayed pre-undo turn, while a new turn is accepted immediately, even with identical text. Hermes does not say how far an undo went, so all queued turns of that session are discarded; the count is in status. Requests already sent cannot be recalled.
 
@@ -109,13 +111,22 @@ The provider implements Hermes's checkpoint API v2 whenever its queue is on disk
 | `mindgraph_capture` | entity, observation, source, snippet, concept, journal, lesson, skill |
 | `mindgraph_reason` | claim, question, open_question, hypothesis, theory, paradigm, anomaly, assumption |
 | `mindgraph_commit` | goal, project, milestone, open_decision, add_option, add_constraint, resolve_decision, get_open_decisions |
-| `mindgraph_plan` | tasks, plans, leases, iterations, executions, procedures, risk assessments |
-| `mindgraph_retrieve` | text, context, semantic, hybrid, structured lists, preferences, layer, recent, traversals, document_index |
+| `mindgraph_plan` | tasks, plans, leases, iterations, executions, procedures, risk assessments, `get_decisions` |
+| `mindgraph_retrieve` | text, context, semantic, hybrid, structured lists, preferences, layer, recent, document index, foraging, graph analysis, curation |
+| `mindgraph_navigate` | `search`, `open`, `around`, `follow`, `walk`, `lookup`, `context`, `more`, `check` |
 | `mindgraph_remember` | remember (upsert by `custom_id`), forget (preview/confirm), restore |
 | `mindgraph_series_query` | list_for_entity, latest, window, aggregate |
-| `mindgraph_ingest` | chunk, document, session, job_status |
+| `mindgraph_ingest` | chunk, document, session, job_status, `document_status` |
 | `mindgraph_synthesize` | signals, run, job_status |
 | `mindgraph_ontology` | schemas, query, objects, proposals, link, extract |
+
+To follow a source, call `mindgraph_navigate` with `{"move":"search","query":"pilot budget"}`. Copy the handle from a result into `{"move":"open","handles":["n:…"]}`. Use `more` to continue a listing. For `context` moves, `new_session: true` starts a fresh working set. Navigation tokens stay in memory per provider and conversation, for up to 64 sessions. Restarting Hermes loses the saved tokens.
+
+Use `mindgraph_retrieve` with `forage` to find evidence across topics. From a `start_uid`, use `epistemic_support` to inspect evidence chains, `atms_support` to see supporting assumptions, `pareto_paths` to compare routes, `cycles` for circular relationships or `thematic_highways` for related themes. Scores help rank evidence. Request `format: "json"` for raw data. Both `curation_counts` and `merge_candidates` are read-only.
+
+On `mindgraph_retrieve` context reads, `include_forage` controls foraging. `known_on` asks what the graph had recorded by the given date. The result warns about later edits, and a server that ignores the date yields an error. On `mindgraph_remember`, set `async_embed: false` to wait for vector indexing, or check `searchable.vector_pending` before relying on a vector match.
+
+Use `mindgraph_ingest` with `action: "document_status"` and `document_uid` to inspect readiness. Set `wait_seconds` (up to 50) and `until` (`lexical`, `vector` or the default `extraction`) to wait. Pass the original `attempt_id` when waiting to detect a superseded attempt. A timeout never cancels or resubmits an ingestion. On Cloud, `mindgraph_plan` with `action: "get_decisions"` and `project_uid` links to items that need a person's decision.
 
 The MCP server's generated per-object-type ontology tools are not exposed (Hermes fixes a provider's tool list before the provider can fetch the ontology); `mindgraph_ontology` covers the same reads. Failed calls return `{"error", "code", "retriable", "status"}` from the server's typed error, never an empty result.
 
@@ -135,23 +146,22 @@ The MCP server's generated per-object-type ontology tools are not exposed (Herme
 
 ## Tool compatibility
 
-The general tool schemas and requests track mindgraph-mcp 0.29.0. `mindgraph_remember` previews a forget unless `confirm: true`; `restore` accepts the returned node and edge UIDs. `mindgraph_memory` supports `mode: "brief"` for work, goals, decisions and preferences, with warnings when a section cannot be read. Ingest and synthesis `job_status` support `wait_seconds` (up to 50 seconds of polling; individual network requests retain the SDK timeout). Hermes returns the final result without MCP progress notifications. Workspace repository resolution and local repository-memory `open`/`index` handles require the MCP code adapter and are not advertised in Hermes; pass explicit `scope_uids` for work-state scope. Generated ontology tools remain unavailable. Explicit context tools leave source-text defaults to the server unless `include_chunks` is set; automatic recall still excludes chunks. Topic context uses server-rendered item IDs for its bounded-output accounting, with a local-renderer fallback for older servers. Canonical item counts cover graph nodes and articles; source-passage omissions retain the server’s separate counters. After a character cut, only unambiguous complete item headings count as returned.
+The general tool schemas and requests track mindgraph-mcp 0.40.0. `mindgraph_remember` previews a forget unless `confirm: true`; `restore` accepts the returned node and edge UIDs. `mindgraph_memory` supports `mode: "brief"` for work, goals, decisions and preferences, with warnings when a section cannot be read. Ingest and synthesis `job_status` support `wait_seconds` (up to 50 seconds of polling; individual network requests retain the SDK timeout). Hermes returns the final result without MCP progress notifications. Workspace repository resolution and local repository-memory `open`/`index` handles require the MCP code adapter and are not advertised in Hermes; pass explicit `scope_uids` for work-state scope. Generated ontology tools remain unavailable. Explicit context tools leave source-text defaults to the server unless `include_chunks` is set; automatic recall still excludes chunks. Topic context uses server-rendered item IDs for its bounded-output accounting, with a local-renderer fallback for older servers. Canonical item counts cover graph nodes and articles; source-passage omissions retain the server’s separate counters. After a character cut, only unambiguous complete item headings count as returned.
 
 ## Development
 
 ```bash
 python3 -m pytest                                  # needs mindgraph-sdk importable
 python3 -m evals.run --offline                     # outcome-suite harness self-test (evals/README.md)
-node scripts/sync_from_mcp.mjs ../mindgraph-mcp    # regenerate mcp_contract.json
-node scripts/gen_mcp_fixtures.mjs ../mindgraph-mcp # regenerate tests/fixtures/mcp_requests.json
+bash scripts/sync_mcp.sh ../mindgraph-mcp         # regenerate both files in the MCP sandbox
 python3 scripts/check_version.py                   # plugin.yaml == pyproject.toml == __init__.py
 ```
 
-`mcp_contract.json` is generated; edit the MCP server and re-sync instead. Point both scripts at a released `v*` tag of mindgraph-mcp with its dependencies installed (`npm ci`); they use that checkout's esbuild and install nothing here.
+The tool contract and fixtures are generated. For local regeneration, use Linux with bubblewrap. Check out the released `v*` tag of mindgraph-mcp and run `npm ci` and `npm run build` there first. The script runs both generators inside that checkout’s test sandbox.
 
-`tests/fixtures/mcp_requests.json` records the HTTP requests the MCP server's own handlers send for a fixed set of tool calls; `tests/test_mcp_request_parity.py` replays the same calls through this plugin and asserts the same requests. `tests/test_contract_parity.py` fails when the contract advertises a parameter no handler reads.
+`tests/fixtures/mcp_requests.json` records the HTTP requests the MCP server's own handlers send for a fixed set of tool calls; `tests/test_mcp_request_parity.py` replays the same calls through this plugin with a real SDK and a mock HTTP transport. It compares 53 request cases and ten rendered responses. `tests/test_contract_parity.py` fails when the contract advertises a parameter no handler reads.
 
-The `contract-drift` workflow (weekly, on demand, and on PRs touching the contract, scripts, handlers, renderer or fixtures) regenerates both files from the latest mindgraph-mcp `v*` tag and fails when they differ from the checked-in copies. To fix it, run both scripts against that tag, port the handler changes the diff shows, and commit the regenerated files. The ordinary test workflow needs no Node.
+The `contract-drift` workflow (weekly, on demand, and on PRs touching the contract, scripts, handlers, renderer or fixtures) regenerates both files from the latest mindgraph-mcp `v*` tag and fails when they differ from the checked-in copies. To fix it, run `scripts/sync_mcp.sh` against that tag, port the handler changes the diff shows, and commit the regenerated files. The ordinary test workflow needs no Node.
 
 `tests/host` runs the plugin inside real Hermes: its plugin loader, its `MemoryProvider` ABC and its `MemoryManager`, against a MindGraph stand-in on a local socket. It needs a hermes-agent checkout installed from its lockfile and `HERMES_HOST_TESTS=1`; the `host` CI job does both at the commit pinned in `.github/workflows/test.yml`. When you bump that pin, a failure is an upstream contract change to port. `tests/test_wire.py` runs a subset over the same socket without Hermes.
 

@@ -10,6 +10,9 @@ Bodies drop ``None`` fields at the top level, matching ``JSON.stringify`` droppi
 from __future__ import annotations
 
 from typing import Any, Optional
+from urllib.parse import quote
+
+from mindgraph import MindGraphError
 
 from .results import err, ok
 from .runtime import Runtime
@@ -58,6 +61,8 @@ def handle_remember(rt: Runtime, args: dict[str, Any]) -> str:
             options["on_near_duplicate"] = args["on_near_duplicate"]
         if isinstance(args.get("props"), dict):
             options["props"] = args["props"]
+        if isinstance(args.get("async_embed"), bool):
+            options["async_embed"] = args["async_embed"]
         if isinstance(agent_id, str):
             options["agent_id"] = agent_id
         return ok(rt.client.remember(text, **options))
@@ -465,6 +470,29 @@ def _pick(args: dict[str, Any], *keys: str) -> dict[str, Any]:
 def handle_plan(rt: Runtime, args: dict[str, Any]) -> str:
     client = rt.client
     action = args.get("action")
+
+    if action == "get_decisions":
+        uid = _nonblank(args.get("project_uid"))
+        if not uid:
+            return err("project_uid is required for get_decisions")
+        # The SDK does not yet expose the Cloud project decisions route.
+        project = quote(uid, safe="")
+        try:
+            data = client._request("GET", f"/v1/projects/{project}/decisions")
+        except MindGraphError as exc:
+            if exc.status == 404:
+                return err("This server does not support project decisions or the project was not found.")
+            raise
+        base = f"{rt.dashboard_url}/dashboard/agents?project={project}"
+        items = []
+        for item in data.get("items") or []:
+            link = base
+            if item.get("approval_id"):
+                link += "&approval=" + quote(item["approval_id"], safe="")
+            elif item.get("card_uid"):
+                link += "&card=" + quote(item["card_uid"], safe="")
+            items.append({**item, "open_url": link})
+        return ok({"project_uid": uid, "counts": data.get("counts") or {}, "items": items})
 
     if action in _PLAN_ACTIONS:
         # The MCP resolves ``repo`` into a repository scope through the coding

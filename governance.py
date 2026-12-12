@@ -30,7 +30,9 @@ FAILURE_DETAIL_CHARS = 200
 # trusted delivery channel for ``notify``, so any other duty refuses.
 KNOWN_DUTIES = frozenset({"log", "require_approval"})
 
-PLAN_READ_ACTIONS = frozenset({"get_plan", "get_executions", "get_pending", "get_assessments", "resume_work"})
+PLAN_READ_ACTIONS = frozenset(
+    {"get_plan", "get_executions", "get_pending", "get_assessments", "resume_work", "get_decisions"}
+)
 ONTOLOGY_READ_ACTIONS = frozenset(
     {
         "list_schemas",
@@ -86,14 +88,14 @@ _GENERATED_READ_SUFFIX = re.compile(r"_(search|get|context|related|query)$")
 
 def tool_mutability(tool_name: str, action: Optional[str]) -> str:
     """Conservative action-aware mutability; anything unrecognized is a write."""
-    if tool_name in ("mindgraph_memory", "mindgraph_retrieve", "mindgraph_series_query"):
+    if tool_name in ("mindgraph_memory", "mindgraph_retrieve", "mindgraph_series_query", "mindgraph_navigate"):
         return "read"
     if tool_name == "mindgraph_remember":
         return "write"
     if tool_name == "mindgraph_plan":
         return "read" if action in PLAN_READ_ACTIONS else "write"
     if tool_name == "mindgraph_ingest":
-        return "read" if action == "job_status" else "write"
+        return "read" if action in ("job_status", "document_status") else "write"
     if tool_name == "mindgraph_synthesize":
         return "read" if action == "signals" else "write"
     if tool_name == "mindgraph_ontology":

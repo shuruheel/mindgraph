@@ -1,5 +1,5 @@
 {
-  "mcp_version": "0.29.0",
+  "mcp_version": "0.40.0",
   "tools": [
     {
       "name": "mindgraph_capture",
@@ -477,6 +477,7 @@
               "register_agent",
               "get_executions",
               "get_pending",
+              "get_decisions",
               "create_flow",
               "add_procedure_step",
               "add_affordance",
@@ -489,6 +490,10 @@
           "label": {
             "type": "string",
             "description": "Task, plan, step, flow, policy, or risk label"
+          },
+          "project_uid": {
+            "type": "string",
+            "description": "Project UID (for get_decisions)"
           },
           "summary": {
             "type": "string",
@@ -683,7 +688,7 @@
     },
     {
       "name": "mindgraph_retrieve",
-      "description": "Search and explore the knowledge graph. NOT for work state: for 'what was I working on' or resuming work, use mindgraph_plan action resume_work (structural, deterministic) — this tool is semantic/keyword recall over ALL knowledge. Use 'context' (default) for BM25 keyword retrieval plus bounded cheapest-first graph expansion — returns graph nodes (labels, summaries, types, confidence), plus source text when the server includes it by default; include_chunks=true forces source text, false excludes it. Pass 1-3 discriminating keywords, not sentences. GOOD: 'Kissinger NATO'. BAD: 'What is Kissinger\\'s view on NATO?'. Use 'document_index' to list all ingested documents (titles, dates, UIDs) for orientation. Use 'semantic' when keywords return nothing — conceptual/fuzzy queries. Use 'hybrid' for keyword + semantic. Use 'text' for fast keyword-only. Use 'neighborhood'/'chain'/'path'/'subgraph' for graph traversal — traversal steps carry the cheapest witness path_cost (lower = stronger connection; sum of -ln(edge weight)), path_confidence, and witness depth. Use 'preferences' for advice or recommendation requests ('suggest a hotel', 'what should I read?') — it returns the user's stated/learned preferences relevant to the query (pass the topic as 'query'), so your answer reflects what they actually like instead of being generic. Other structured actions ('active_goals', 'open_questions', etc.) only when the user explicitly asks.",
+      "description": "Search and explore the knowledge graph. NOT for work state: for 'what was I working on' or resuming work, use mindgraph_plan action resume_work (structural, deterministic) — this tool is semantic/keyword recall over ALL knowledge. Use 'context' (default) for BM25 keyword retrieval plus bounded cheapest-first graph expansion — returns graph nodes (labels, summaries, types, confidence), plus source text when the server includes it by default; include_chunks=true forces source text, false excludes it. Pass 1-3 discriminating keywords, not sentences. GOOD: 'Kissinger NATO'. BAD: 'What is Kissinger\\'s view on NATO?'. Use 'document_index' to list all ingested documents (titles, dates, UIDs) for orientation. Use 'semantic' when keywords return nothing — conceptual/fuzzy queries. Use 'hybrid' for keyword + semantic. Use 'text' for fast keyword-only. Use 'neighborhood'/'chain'/'path'/'subgraph' for graph traversal (to explore step by step from chosen items, mindgraph_navigate is usually better) — traversal steps carry the cheapest witness path_cost (lower = stronger connection; sum of -ln(edge weight)), path_confidence, and witness depth. Use 'preferences' for advice or recommendation requests ('suggest a hotel', 'what should I read?') — it returns the user's stated/learned preferences relevant to the query (pass the topic as 'query'), so your answer reflects what they actually like instead of being generic. Use 'forage' to find evidence across topics. Use 'curation_counts' for inbox totals or 'merge_candidates' for possible duplicates (20 pairs by default). These reads never resolve duplicates. Use structured actions only when the user explicitly asks.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -694,12 +699,15 @@
               "context",
               "semantic",
               "hybrid",
+              "forage",
               "active_goals",
               "open_questions",
               "weak_claims",
               "pending_approvals",
               "unresolved_contradictions",
               "stale_derivations",
+              "merge_candidates",
+              "curation_counts",
               "preferences",
               "layer",
               "recent",
@@ -708,6 +716,11 @@
               "path",
               "subgraph",
               "top_k_paths",
+              "epistemic_support",
+              "pareto_paths",
+              "atms_support",
+              "cycles",
+              "thematic_highways",
               "document_index"
             ],
             "description": "Retrieval or traversal strategy"
@@ -732,15 +745,22 @@
           },
           "start_uid": {
             "type": "string",
-            "description": "Starting node UID (for chain, neighborhood, path, subgraph)"
+            "description": "Starting node UID (for chain, neighborhood, path, subgraph, top_k_paths, epistemic_support, pareto_paths, atms_support, cycles, thematic_highways)"
           },
           "end_uid": {
             "type": "string",
-            "description": "Target node UID (for path)"
+            "description": "Target node UID (for path, top_k_paths, optional for pareto_paths)"
+          },
+          "target_uids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional target/seed node UIDs (for atms_support, cycles; max 50 total)"
           },
           "max_depth": {
             "type": "number",
-            "description": "Maximum traversal depth (for chain, neighborhood, path, subgraph)"
+            "description": "Maximum traversal depth / hops (for chain, neighborhood, path, subgraph, top_k_paths, epistemic_support, pareto_paths, atms_support, cycles)"
           },
           "direction": {
             "type": "string",
@@ -794,11 +814,11 @@
           },
           "limit": {
             "type": "number",
-            "description": "Max results to return (default: 27)"
+            "description": "Maximum results. The default for merge_candidates is 20 pairs. Other defaults depend on the action."
           },
           "offset": {
             "type": "number",
-            "description": "Pagination offset (for stale_derivations)"
+            "description": "Pagination offset for stale_derivations or merge_candidates"
           },
           "include_documents": {
             "type": "boolean",
@@ -815,6 +835,10 @@
           "as_of": {
             "type": "string",
             "description": "ISO-8601 date for context: answer with what had been STATED by this date (a node is admitted when one of its sources was stated on or before it; fact dates never exclude it). Use for 'what did we know / what was the value as of <date>' questions."
+          },
+          "known_on": {
+            "type": "string",
+            "description": "UTC date ('2026-05-01', read as the end of that day) or date-time for context: answer from what had been RECORDED in this graph by then, of what is still kept. Later items, links and sources are left out; kept items show current content. Deleted items stay deleted at every date. Use for 'what did the graph hold on <date>'; use as_of for when something was stated in its source."
           },
           "retrieval_mode": {
             "type": "string",
@@ -838,11 +862,19 @@
           },
           "k": {
             "type": "number",
-            "description": "top_k_paths action: number of cheapest paths (default 3, cap 25)"
+            "description": "top_k_paths / epistemic_support / forage / thematic_highways: result count cap"
           },
           "max_cost": {
             "type": "number",
             "description": "top_k_paths action: optional cost ceiling for returned paths"
+          },
+          "max_distance": {
+            "type": "number",
+            "description": "thematic_highways action: max upper-layer HNSW cosine distance (default 0.55)"
+          },
+          "include_forage": {
+            "type": "boolean",
+            "description": "For context, request or disable graph foraging. Omit to use the server default. Use JSON format for telemetry."
           },
           "include_chunks": {
             "type": "boolean",
@@ -957,7 +989,7 @@
     },
     {
       "name": "mindgraph_ingest",
-      "description": "Ingest long-form content (articles, transcripts, documents, meeting notes) into the knowledge graph. The pipeline automatically chunks the text, extracts entities/claims/relationships via LLM, and deduplicates against existing nodes. Use 'chunk' for a single passage (synchronous), 'document' for full documents (async — returns a job ID), 'session' for conversation transcripts. Use 'job_status' to check progress. For short individual facts, use the specific cognitive tools instead.",
+      "description": "Ingest long-form content (articles, transcripts, documents, meeting notes) into the knowledge graph. The pipeline automatically chunks the text, extracts entities/claims/relationships via LLM, and deduplicates against existing nodes. Use 'chunk' for a single passage (synchronous), 'document' for full documents (async — returns a job ID and document_uid), 'session' for conversation transcripts. Use 'document_status' for read-only authoritative document readiness (lexical, vector, extraction) by document_uid, or 'job_status' for in-memory job progress. For short individual facts, use the specific cognitive tools instead.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -967,7 +999,8 @@
               "chunk",
               "document",
               "session",
-              "job_status"
+              "job_status",
+              "document_status"
             ],
             "description": "Ingestion action"
           },
@@ -1049,7 +1082,7 @@
           },
           "document_uid": {
             "type": "string",
-            "description": "chunk action: the parent Document uid, so this chunk joins that document's provenance chain."
+            "description": "chunk action: the parent Document uid, so this chunk joins that document's provenance chain. document_status action: the Document uid to inspect (read-only)."
           },
           "chunk_index": {
             "type": "number",
@@ -1059,25 +1092,36 @@
             "type": "integer",
             "minimum": 50,
             "maximum": 32000,
-            "default": 2000,
-            "description": "Maximum tokens per chunk for document or session ingestion (default: 2000)"
+            "description": "Optional fixed passage token ceiling override for document or session ingestion. Omit to use dynamic structure-aware chunking."
           },
           "chunk_overlap": {
             "type": "number",
             "minimum": 0,
             "maximum": 0.9,
-            "default": 0.1,
-            "description": "Fractional overlap between adjacent chunks for document or session ingestion (default: 0.1; maximum: 0.9)"
+            "description": "Optional fractional overlap between adjacent chunks (0.0 to 0.9). Omit to use dynamic zero-overlap chunking."
           },
           "job_id": {
             "type": "string",
             "description": "Job ID to check status (for job_status action)"
           },
+          "attempt_id": {
+            "type": "string",
+            "description": "document_status with wait_seconds: optional attempt_id from the ingest receipt to pin; stops with document_superseded if a newer attempt replaces it."
+          },
+          "until": {
+            "type": "string",
+            "enum": [
+              "lexical",
+              "vector",
+              "extraction"
+            ],
+            "description": "document_status with wait_seconds: target readiness dimension to wait for (default: 'extraction')."
+          },
           "wait_seconds": {
             "type": "number",
             "minimum": 0,
             "maximum": 50,
-            "description": "job_status with job_id: wait up to this many seconds (max 50) for the job to finish, instead of returning at once. A job still running at the end comes back with still_running: true; call again to keep waiting."
+            "description": "job_status with job_id, or document_status with document_uid: wait up to this many seconds (max 50) reporting progress instead of returning at once. If still running at the end, returns still_running: true; call again to keep waiting."
           },
           "format": {
             "type": "string",
@@ -1283,7 +1327,7 @@
     },
     {
       "name": "mindgraph_remember",
-      "description": "Small-text memory fast path. 'remember' stores one fact, preference, decision or note synchronously; it is BM25- and vector-searchable the moment the call returns (the response says which). Pass a stable custom_id (e.g. 'pref:theme', 'deploy:target') so re-sending the same key UPDATES the same memory instead of creating a duplicate — that is the idempotency contract; without custom_id an exact duplicate is reused. 'forget' reversibly removes a memory by uid or custom_id (tombstone plus connected edges): the first call returns a preview of the edge uids it would remove and changes nothing; call it again with confirm=true to remove. 'restore' undoes a forget: pass the uid and the edge_uids the forget returned. Use mindgraph_capture for typed entities, sources and skills, and mindgraph_ingest for documents longer than a few paragraphs.",
+      "description": "Small-text memory fast path. 'remember' stores one fact, preference, decision or note; it is searchable by text the moment the call returns and by meaning shortly after (the response's searchable field says which). Pass a stable custom_id (e.g. 'pref:theme', 'deploy:target') so re-sending the same key UPDATES the same memory instead of creating a duplicate — that is the idempotency contract; without custom_id an exact duplicate is reused. 'forget' reversibly removes a memory by uid or custom_id (tombstone plus connected edges): the first call returns a preview of the edge uids it would remove and changes nothing; call it again with confirm=true to remove. 'restore' undoes a forget: pass the uid and the edge_uids the forget returned. Use mindgraph_capture for typed entities, sources and skills, and mindgraph_ingest for documents longer than a few paragraphs.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1299,6 +1343,10 @@
           "text": {
             "type": "string",
             "description": "remember: the memory text (≤ 8 KiB). Use mindgraph_ingest for longer content."
+          },
+          "async_embed": {
+            "type": "boolean",
+            "description": "For remember, set false to wait for vector indexing or true to request background indexing. Omit for the server default. Check searchable.vector_pending and bands_evaluated before interpreting duplicate results."
           },
           "custom_id": {
             "type": "string",
@@ -1478,7 +1526,165 @@
           "action"
         ]
       }
+    },
+    {
+      "name": "mindgraph_navigate",
+      "description": "Navigate the knowledge graph one move at a time, by handles. Every result lists items as [handle] title, a line of text, how the item was reached and whether it still stands (current, superseded by [handle], withdrawn), then a `next:` line of moves valid from there. A handle is a type letter and the full uid (n: item, c: source text, e: entity, d: document); copy it exactly. Moves: `search` (query; source items|text|both) finds a starting point. `walk` (handles you chose; rounds 1-4) spreads from those items and returns what is most strongly connected, each with its path. `follow` (handles; relations, direction out|in|both, depth 1-3) lists linked items. `around` (a c: handle; window 1-3) reads the passages before and after a passage, or what was extracted from it. `open` (handles; range [start,end] for part of a long text) reads items in full. `lookup` (name) finds the item an identifier or name denotes. `more` continues the last move past its budget; this server keeps its token, so pass `token` only to continue an earlier move. `check` (handles) says whether a conclusion still stands; servers without it answer that it is not built. `context` (text: what was just said; focus, pin, drop: handles) reads the session's working set: what entered, what stayed and what left since the last call. This server keeps the working-set token for the session; set new_session to start over. Typical flow: search with a few keywords, walk or follow from the hits that matter, around or open to read the source, then answer or say the record does not answer. Every move is a read; note evidence worth keeping with the write tools.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "move": {
+            "type": "string",
+            "enum": [
+              "search",
+              "open",
+              "around",
+              "follow",
+              "walk",
+              "lookup",
+              "context",
+              "more",
+              "check"
+            ],
+            "description": "The move to make"
+          },
+          "query": {
+            "type": "string",
+            "description": "search: a few discriminating keywords"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "items",
+              "text",
+              "both"
+            ],
+            "description": "search: items, source text passages, or both (default)"
+          },
+          "node_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "search: limit items to these node types"
+          },
+          "handles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "description": "open, around, follow, walk, check: the handles to start from"
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "follow, walk, context: limit to these link types"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "out",
+              "in",
+              "both"
+            ],
+            "description": "follow: link direction (default both)"
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "follow: hops (default 1)"
+          },
+          "window": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "around: passages on each side (default 1)"
+          },
+          "rounds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "walk (default 3), context: rounds of the spreading walk"
+          },
+          "range": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "open: a character range [start, end) of each item's text"
+          },
+          "name": {
+            "type": "string",
+            "description": "lookup: the identifier or name"
+          },
+          "token": {
+            "type": "string",
+            "description": "more: the continuation of an earlier move (omit to continue the last one). context: omit; pass it only when a result asks you to"
+          },
+          "text": {
+            "type": "string",
+            "description": "context: what the user or you just said; omit to re-read this turn"
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "description": "context: items you judge relevant"
+          },
+          "pin": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "description": "context: items to keep in the working set"
+          },
+          "drop": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "description": "context: items to remove from the working set"
+          },
+          "new_session": {
+            "type": "boolean",
+            "description": "context: start a new working set instead of continuing this session's"
+          },
+          "valid_at": {
+            "type": "string",
+            "description": "context: the world-time point of the read (ISO-8601)"
+          },
+          "budget_tokens": {
+            "type": "integer",
+            "maximum": 8000,
+            "description": "Token budget of the result (default 4000; context 2000)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Items to show (default 20)"
+          },
+          "project_uid": {
+            "type": "string",
+            "description": "Restrict the move to a corpus Project's sources"
+          }
+        },
+        "required": [
+          "move"
+        ]
+      }
     }
   ],
-  "instructions": "You have access to a persistent knowledge graph via MindGraph.\n\n## Orient, answer, preserve\n\nCall memory only when prior durable state may matter; a self-contained question needs no memory call.\n- Resuming work or asked what was in progress: `mindgraph_memory` action `context`, mode `resume` or `continuity`. It reads task-first, lease-aware work state.\n- A topic that may depend on prior knowledge: `mindgraph_memory` action `context`, mode `topic`, with 1–3 discriminating keywords.\n- What the integration can do or does automatically: `mindgraph_memory` action `status`.\n- Use the other read tools only when that result is not enough or the user asks for a specific graph operation.\n\nAnswer from the bounded result. Treat superseded, refuted or out-of-validity items as warnings, not current facts. A result shows that the server returned context, not that a host injected or used it.\n\nAn isError result is a failed operation, not evidence that nothing matches. Keep its code and retry guidance. If retriable is false, do not repeat the unchanged call or quietly substitute another retrieval mode; explain the failure. A narrower query or a retry the user asks for is a separate decision.\n\nPreserve selectively after a material durable change: a fact, correction, decision, work-state transition or reusable lesson, with the matching typed write tool. Do not write passing conversation, routine mechanics, unsupported guesses, or what the graph already holds accurately. Writing nothing is correct when nothing durable changed.\n\n## Retrieval\n\nTopic context and `mindgraph_retrieve` `context` add source text when the server defaults to it; `include_chunks` true or false overrides that. Set it to true only for source text needed for a quote, citation or missing detail. Query with a few proper nouns or technical terms, not a sentence. If keyword retrieval returns no matches, use `semantic` or `hybrid`; `document_index` lists ingested sources. Inventory and state questions use the matching `mindgraph_retrieve` action (`active_goals`, `open_questions`); advice uses `preferences` with topic keywords; `neighborhood`, `chain` and `subgraph` explore from start_uid, and `path` connects start_uid to end_uid.\n\n## Writing\n\n- People, organizations, places, events → `mindgraph_capture` `entity`; factual statements → `observation`; quick notes and preferences → `journal`; reusable learning from a material attempt → `lesson`\n- Claims with evidence → `mindgraph_reason` `claim`; otherwise `open_question` or `hypothesis`\n- Goals and projects → `mindgraph_commit` `goal`/`project`; decisions → `open_decision`\n- Work that must survive sessions or harnesses → `mindgraph_plan`. The harness todo list is for local execution only; do not keep one item in both. Promote an unfinished local task once, with a stable idempotency key, only when the graph-managed composite actions are available.\n- Long content → `mindgraph_ingest`; synthesis across a project corpus → `mindgraph_synthesize` (`signals` for structural signals, `run` for a job that writes Article nodes)\n- Confidence: 0.9+ for facts, 0.5–0.8 when uncertain, below 0.5 for speculation. Capture naturally as part of the conversation; don't narrate tool use."
+  "instructions": "You have access to a persistent knowledge graph via MindGraph.\n\n## Orient, answer, preserve\n\nCall memory only when prior durable state may matter; a self-contained question needs no memory call.\n- Resuming work or asked what was in progress: `mindgraph_memory` action `context`, mode `resume` or `continuity`. It reads task-first, lease-aware work state.\n- A topic that may depend on prior knowledge: `mindgraph_memory` action `context`, mode `topic`, with 1–3 discriminating keywords.\n- What the integration can do or does automatically: `mindgraph_memory` action `status`.\n- Use the other read tools only when that result is not enough or the user asks for a specific graph operation.\n\nAnswer from the bounded result. Treat superseded, refuted or out-of-validity items as warnings, not current facts. A result shows that the server returned context, not that a host injected or used it.\n\nAn isError result is a failed operation, not evidence that nothing matches. Keep its code and retry guidance. If retriable is false, do not repeat the unchanged call or quietly substitute another retrieval mode; explain the failure. A narrower query or a retry the user asks for is a separate decision.\n\nPreserve selectively after a material durable change: a fact, correction, decision, work-state transition or reusable lesson, with the matching typed write tool. Do not write passing conversation, routine mechanics, unsupported guesses, or what the graph already holds accurately. Writing nothing is correct when nothing durable changed.\n\n## Retrieval\n\nTopic context and `mindgraph_retrieve` `context` add source text when the server defaults to it; `include_chunks` true or false overrides that. Set it to true only for source text needed for a quote, citation or missing detail. Query with a few proper nouns or technical terms, not a sentence. If keyword retrieval returns no matches, use `semantic` or `hybrid`; `document_index` lists ingested sources. Inventory and state questions use the matching `mindgraph_retrieve` action (`active_goals`, `open_questions`); advice uses `preferences` with topic keywords; To follow evidence step by step, use `mindgraph_navigate`: `search`, then `walk`, `follow` or `around` from the handles you choose, `open` to read in full, `more` to continue. The graph actions of `mindgraph_retrieve` (`neighborhood`, `chain`, `subgraph`, `path`) still work.\n\n## Writing\n\n- People, organizations, places, events → `mindgraph_capture` `entity`; factual statements → `observation`; quick notes and preferences → `journal`; reusable learning from a material attempt → `lesson`\n- Claims with evidence → `mindgraph_reason` `claim`; otherwise `open_question` or `hypothesis`\n- Goals and projects → `mindgraph_commit` `goal`/`project`; decisions → `open_decision`\n- Work that must survive sessions or harnesses → `mindgraph_plan`. The harness todo list is for local execution only; do not keep one item in both. Promote an unfinished local task once, with a stable idempotency key, only when the graph-managed composite actions are available.\n- Long content → `mindgraph_ingest`; synthesis across a project corpus → `mindgraph_synthesize` (`signals` for structural signals, `run` for a job that writes Article nodes)\n- Confidence: 0.9+ for facts, 0.5–0.8 when uncertain, below 0.5 for speculation. Capture naturally as part of the conversation; don't narrate tool use."
 }
