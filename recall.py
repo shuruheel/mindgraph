@@ -357,6 +357,51 @@ def _stated(node: dict[str, Any]) -> Optional[str]:
     return _one_line(stated, 32) if isinstance(stated, str) and stated else None
 
 
+@dataclass(frozen=True)
+class _Candidate:
+    """Defer rendering until any reciprocal successor has been verified."""
+
+    uid: str
+    node: dict[str, Any]
+    kind: str
+    label: str
+    informative: Optional[str]
+    retired: bool
+
+    def render(self, head: Optional[_Candidate] = None) -> Item:
+        node = self.node
+        if head:
+            # A historical marker can still carry an earlier label or date after
+            # the successor was edited. Use the same verified node as the leading
+            # assertion, without modifying the server response.
+            marker = {**node["superseded"], "head_label": head.label, "head_stated_at": _stated(head.node)}
+            node = {**node, "superseded": marker}
+        status = status_tag(node)
+        assertion = _one_line(self.label, LABEL_MAX)
+        line = f"- [{self.kind}] {assertion}{status}"
+        if self.informative:
+            detail = f" — {_one_line(self.informative, SUMMARY_MAX)}"
+            assertion += detail
+            line += detail
+        docs = node.get("source_documents") if isinstance(node.get("source_documents"), list) else []
+        source = _text(docs[0].get("title")) if docs and isinstance(docs[0], dict) else None
+        provenance = "; ".join(
+            part
+            for part in (
+                f"stated {_stated(node)}" if _stated(node) else None,
+                f"source: {_one_line(source, SOURCE_MAX)}" if source else None,
+            )
+            if part
+        )
+        if provenance:
+            line += f" ({provenance})"
+        return Item(
+            uid=self.uid, line=line, identity=f"{self.uid}{status}", assertion=assertion,
+            source_title=_one_line(source, SOURCE_MAX) if source else "", retired=self.retired,
+            requires_uid=head.uid if head else "",
+        )
+
+
 def select_items(response: Any, query: RecallQuery, *, floor: bool = True) -> list[Item]:
     """Injectable items of a ``/retrieve/context`` response, in the server's
     order; own-subject items lead, with verified successor nodes before history.
@@ -367,7 +412,7 @@ def select_items(response: Any, query: RecallQuery, *, floor: bool = True) -> li
     """
     payload = response if isinstance(response, dict) else {}
     graph = payload.get("graph") if isinstance(payload.get("graph"), dict) else {}
-    items: list[Item] = []
+    items: list[_Candidate] = []
     leading: set[str] = set()
     eligible: set[str] = set()
     nodes: dict[str, dict[str, Any]] = {}
@@ -398,30 +443,10 @@ def select_items(response: Any, query: RecallQuery, *, floor: bool = True) -> li
         subject = f"{label} {informative or ''}"
         if not floor or relevant(query, subject):
             eligible.add(uid)
-        status = status_tag(node)
-        assertion = _one_line(label, LABEL_MAX)
-        line = f"- [{kind}] {assertion}{status}"
-        if informative:
-            detail = f" — {_one_line(informative, SUMMARY_MAX)}"
-            assertion += detail
-            line += detail
-        docs = node.get("source_documents") if isinstance(node.get("source_documents"), list) else []
-        source = _text(docs[0].get("title")) if docs and isinstance(docs[0], dict) else None
-        provenance = "; ".join(
-            part
-            for part in (
-                f"stated {_stated(node)}" if _stated(node) else None,
-                f"source: {_one_line(source, SOURCE_MAX)}" if source else None,
-            )
-            if part
-        )
-        if provenance:
-            line += f" ({provenance})"
         truth = _text(node.get("truth_status")) or _text(props.get("truth_status"))
         retired = (superseded_by(node) is not None or truth in ("refuted", "retracted")
                    or node.get("currently_valid") is False)
-        items.append(Item(uid=uid, line=line, identity=f"{uid}{status}", assertion=assertion,
-                          source_title=_one_line(source, SOURCE_MAX) if source else "", retired=retired))
+        items.append(_Candidate(uid, node, kind, label, informative, retired))
         if _on_own_subject(query, subject):
             leading.add(uid)
     by_uid = {item.uid: item for item in items}
@@ -459,10 +484,10 @@ def select_items(response: Any, query: RecallQuery, *, floor: bool = True) -> li
             continue
         head_uid = heads.get(item.uid, "")
         if head_uid and head_uid not in seen:
-            result.append(by_uid[head_uid])
+            result.append(by_uid[head_uid].render())
             seen.add(head_uid)
         if item.uid not in seen:
-            result.append(Item(**{**vars(item), "requires_uid": head_uid}))
+            result.append(item.render(by_uid.get(head_uid)))
             seen.add(item.uid)
     return result
 

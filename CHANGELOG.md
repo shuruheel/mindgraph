@@ -13,7 +13,7 @@ This release brings the 12 general tools in MCP 0.40.0 to Hermes. Update the plu
 
 ### Changed
 
-- Recall favors the current assertion when an older name matches. It preserves relevant history, timestamps and the context budget. Explicit context reads follow the server's source-text default unless you set `include_chunks`.
+- Recall favors the current assertion when an older name matches. When both records agree on a single replacement, history uses the verified replacement's label and date. Explicit context reads follow the server's source-text default unless you set `include_chunks`.
 - Transcript delivery uses the SDK's idempotency key and retains recovery by transcript tag. Tests cover capture, job delivery and built-in memory mirroring. The earlier live source-attribution qualification remains unresolved.
 
 ## 1.3.0 (2026-11-17)
