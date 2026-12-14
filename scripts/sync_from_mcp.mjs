@@ -43,6 +43,20 @@ const HERMES_OMITTED = ["invocation_context", "code_refs", "repo", "repo_space_u
 const tools = toolsForProfile("general").map((tool) => {
   const parameters = structuredClone(tool.inputSchema);
   let description = tool.description;
+  // The pinned release reserves three neighbors. Advertise the Hermes
+  // default until the upstream snapshot includes direct retrieval.
+  if (version === "0.41.0" && parameters.properties?.graph_expansion_limit) {
+    const fields = parameters.properties;
+    if (tool.name === "mindgraph_memory") {
+      fields.limit.description = "Maximum number of topic nodes, including any requested neighbors";
+      fields.graph_expansion_limit.default = 0;
+      fields.graph_expansion_limit.description = "Reserve topic node slots for graph neighbors. Zero keeps direct matches only.";
+    } else if (tool.name === "mindgraph_retrieve") {
+      description = description.replace("BM25 keyword retrieval plus bounded cheapest-first graph expansion",
+        "direct keyword retrieval with optional graph expansion");
+      fields.graph_expansion_limit.description = "Graph neighbor slots within the context node budget (default 0, direct matches only)";
+    }
+  }
   if (tool.name === "mindgraph_memory" && parameters.properties?.handle) {
     // open/index resolve local repository-memory handles through the MCP code
     // adapter, which Hermes does not have. Do not advertise unusable actions.
