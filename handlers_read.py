@@ -140,7 +140,7 @@ def handle_retrieve(rt: Runtime, args: dict[str, Any]) -> str:
             include_forage=args.get("include_forage"),
             retrieval_mode=args.get("retrieval_mode"),
             include_graph=args.get("include_graph"),
-            graph_expansion_limit=3 if graph_expansion_limit is None else graph_expansion_limit,
+            graph_expansion_limit=0 if graph_expansion_limit is None else graph_expansion_limit,
             graph_max_depth=2 if graph_max_depth is None else graph_max_depth,
             **server_text,
         )

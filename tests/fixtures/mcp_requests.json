@@ -1,5 +1,5 @@
 {
-  "mcp_version": "0.40.0",
+  "mcp_version": "0.41.0",
   "base_url": "http://mindgraph.test",
   "agent_id": "hermes",
   "invocation_context": {
@@ -48,7 +48,7 @@
             "query": "q",
             "known_on": "2026-10-10",
             "include_forage": false,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 6000
@@ -71,7 +71,7 @@
           "body": {
             "query": "q",
             "include_forage": true,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 6000
@@ -870,7 +870,7 @@
           "path": "/retrieve/context",
           "body": {
             "query": "Kissinger NATO",
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 6000
@@ -896,7 +896,7 @@
             "query": "board members",
             "as_of": "2024-03-01",
             "retrieval_mode": "exhaustive",
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 2000
@@ -920,7 +920,7 @@
           "body": {
             "query": "q",
             "article_limit": 0,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2
           }
         }
@@ -943,7 +943,7 @@
             "query": "q",
             "node_limit": 4,
             "chunk_limit": 4,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 6000
@@ -966,7 +966,7 @@
           "body": {
             "query": "q",
             "chunk_limit": 0,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 6000
@@ -994,7 +994,7 @@
             "chunk_limit": 4,
             "article_limit": 0,
             "include_graph": true,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 2000
@@ -1021,7 +1021,7 @@
             "chunk_limit": 0,
             "article_limit": 0,
             "include_graph": true,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 2000
@@ -1556,7 +1556,7 @@
             "node_limit": 5,
             "article_limit": 0,
             "include_graph": true,
-            "graph_expansion_limit": 3,
+            "graph_expansion_limit": 0,
             "graph_max_depth": 2,
             "format": "text",
             "max_tokens": 2000

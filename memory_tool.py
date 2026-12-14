@@ -575,6 +575,7 @@ def _handle(rt: Runtime, args: Rec, config: MemoryRuntimeConfig) -> str:
     query = _text(args.get("query"))
     project_uid = _text(args.get("project_uid"))
 
+    expansion_limit = _number(args.get("graph_expansion_limit")) or 0
     brief_unavailable = []
     served = None
     if mode == "brief":
@@ -601,9 +602,7 @@ def _handle(rt: Runtime, args: Rec, config: MemoryRuntimeConfig) -> str:
                     "article_limit": limit if args.get("include_documents") is True else 0,
                     "valid_at": _text(args.get("valid_at")),
                     "include_graph": True,
-                    "graph_expansion_limit": args["graph_expansion_limit"]
-                    if _number(args.get("graph_expansion_limit")) is not None
-                    else 3,
+                    "graph_expansion_limit": expansion_limit,
                     "graph_max_depth": args["graph_max_depth"] if _number(args.get("graph_max_depth")) is not None else 2,
                     "format": "text",
                     "max_tokens": max(256, budget // 4),
@@ -674,7 +673,7 @@ def _handle(rt: Runtime, args: Rec, config: MemoryRuntimeConfig) -> str:
                 "task_uid": _text(args.get("task_uid")),
                 "session_uid": _text(args.get("session_uid")),
                 "node_types": _strings(args.get("node_types")),
-                "graph_expansion_limit": args.get("graph_expansion_limit", 3) if mode == "topic" else None,
+                "graph_expansion_limit": expansion_limit if mode == "topic" else None,
                 "graph_max_depth": args.get("graph_max_depth", 2) if mode == "topic" else None,
                 "available_items": available,
                 "returned_items": len(items),

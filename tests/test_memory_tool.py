@@ -92,7 +92,7 @@ def test_topic_context_is_a_stable_hashed_envelope(runtime, fake_client):
         "node_limit": 8,
         "article_limit": 0,
         "include_graph": True,
-        "graph_expansion_limit": 3,
+        "graph_expansion_limit": 0,
         "graph_max_depth": 2,
         "format": "text",
         "max_tokens": 500,
@@ -101,6 +101,7 @@ def test_topic_context_is_a_stable_hashed_envelope(runtime, fake_client):
     assert envelope["mode"] == "topic"
     assert envelope["rendered_hash"] == hashlib.sha256(rendered.encode()).hexdigest()
     assert envelope["retrieval_trace"]["strategy"] == "retrieve_context"
+    assert envelope["retrieval_trace"]["graph_expansion_limit"] == 0
     assert envelope["retrieval_trace"]["available_items"] == 3
     assert envelope["retrieval_trace"]["returned_items"] == 3
     assert envelope["retrieval_trace"]["omitted_items"] == 0
@@ -112,6 +113,14 @@ def test_topic_context_is_a_stable_hashed_envelope(runtime, fake_client):
     assert re.fullmatch(r"ctx_[a-f0-9]{24}", envelope["context_id"])
     assert second["structured"]["context_id"] == envelope["context_id"]
     assert any(w["code"] == "delivery_unverified" for w in envelope["warnings"])
+
+
+def test_topic_expansion_is_explicit_and_traced(runtime, fake_client):
+    args = {"action": "context", "mode": "topic", "query": "q", "graph_expansion_limit": 2}
+    result = call(runtime, args)
+    _, kwargs = fake_client.called("retrieve_context")[0]
+    assert kwargs["graph_expansion_limit"] == 2
+    assert result["structured"]["retrieval_trace"]["graph_expansion_limit"] == 2
 
 
 def test_resume_and_continuity_use_resume_work(runtime, fake_client):

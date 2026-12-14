@@ -1,5 +1,5 @@
 {
-  "mcp_version": "0.40.0",
+  "mcp_version": "0.41.0",
   "tools": [
     {
       "name": "mindgraph_capture",
@@ -688,7 +688,7 @@
     },
     {
       "name": "mindgraph_retrieve",
-      "description": "Search and explore the knowledge graph. NOT for work state: for 'what was I working on' or resuming work, use mindgraph_plan action resume_work (structural, deterministic) — this tool is semantic/keyword recall over ALL knowledge. Use 'context' (default) for BM25 keyword retrieval plus bounded cheapest-first graph expansion — returns graph nodes (labels, summaries, types, confidence), plus source text when the server includes it by default; include_chunks=true forces source text, false excludes it. Pass 1-3 discriminating keywords, not sentences. GOOD: 'Kissinger NATO'. BAD: 'What is Kissinger\\'s view on NATO?'. Use 'document_index' to list all ingested documents (titles, dates, UIDs) for orientation. Use 'semantic' when keywords return nothing — conceptual/fuzzy queries. Use 'hybrid' for keyword + semantic. Use 'text' for fast keyword-only. Use 'neighborhood'/'chain'/'path'/'subgraph' for graph traversal (to explore step by step from chosen items, mindgraph_navigate is usually better) — traversal steps carry the cheapest witness path_cost (lower = stronger connection; sum of -ln(edge weight)), path_confidence, and witness depth. Use 'preferences' for advice or recommendation requests ('suggest a hotel', 'what should I read?') — it returns the user's stated/learned preferences relevant to the query (pass the topic as 'query'), so your answer reflects what they actually like instead of being generic. Use 'forage' to find evidence across topics. Use 'curation_counts' for inbox totals or 'merge_candidates' for possible duplicates (20 pairs by default). These reads never resolve duplicates. Use structured actions only when the user explicitly asks.",
+      "description": "Search and explore the knowledge graph. NOT for work state: for 'what was I working on' or resuming work, use mindgraph_plan action resume_work (structural, deterministic) — this tool is semantic/keyword recall over ALL knowledge. Use 'context' (default) for direct keyword retrieval with optional graph expansion — returns graph nodes (labels, summaries, types, confidence), plus source text when the server includes it by default; include_chunks=true forces source text, false excludes it. Pass 1-3 discriminating keywords, not sentences. GOOD: 'Kissinger NATO'. BAD: 'What is Kissinger\\'s view on NATO?'. Use 'document_index' to list all ingested documents (titles, dates, UIDs) for orientation. Use 'semantic' when keywords return nothing — conceptual/fuzzy queries. Use 'hybrid' for keyword + semantic. Use 'text' for fast keyword-only. Use 'neighborhood'/'chain'/'path'/'subgraph' for graph traversal (to explore step by step from chosen items, mindgraph_navigate is usually better) — traversal steps carry the cheapest witness path_cost (lower = stronger connection; sum of -ln(edge weight)), path_confidence, and witness depth. Use 'preferences' for advice or recommendation requests ('suggest a hotel', 'what should I read?') — it returns the user's stated/learned preferences relevant to the query (pass the topic as 'query'), so your answer reflects what they actually like instead of being generic. Use 'forage' to find evidence across topics. Use 'curation_counts' for inbox totals or 'merge_candidates' for possible duplicates (20 pairs by default). These reads never resolve duplicates. Use structured actions only when the user explicitly asks.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -886,7 +886,7 @@
           },
           "graph_expansion_limit": {
             "type": "number",
-            "description": "Context-only graph expansion slots (default 3; set 0 for direct-only retrieval)"
+            "description": "Graph neighbor slots within the context node budget (default 0, direct matches only)"
           },
           "graph_max_depth": {
             "type": "number",
@@ -1481,7 +1481,7 @@
             "minimum": 1,
             "maximum": 50,
             "default": 8,
-            "description": "Maximum direct graph items requested before bounded expansion"
+            "description": "Maximum number of topic nodes, including any requested neighbors"
           },
           "include_chunks": {
             "type": "boolean",
@@ -1500,8 +1500,8 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 20,
-            "default": 3,
-            "description": "Bounded graph neighbors added after direct topic matches"
+            "default": 0,
+            "description": "Reserve topic node slots for graph neighbors. Zero keeps direct matches only."
           },
           "graph_max_depth": {
             "type": "integer",
