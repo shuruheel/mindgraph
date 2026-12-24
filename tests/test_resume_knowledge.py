@@ -8,15 +8,15 @@ from test_memory_tool import call
 
 LESSON = {
     "uid": "lesson-1",
-    "label": "Drain the queue first",
-    "summary": "Stopping early lost two jobs.",
+    "label": "Check the date first",
+    "summary": "The first draft had the wrong year.",
     "node_type": "Lesson",
     "confidence": 0.9,
 }
 RISK = {
     "uid": "risk-1",
-    "label": "Restart loses jobs",
-    "summary": "In-memory jobs stop.",
+    "label": "Two rooms share a name",
+    "summary": "Guests may go to the wrong one.",
     "node_type": "RiskAssessment",
     "confidence": 0.7,
 }
@@ -43,7 +43,7 @@ def test_both_formats_are_shown(runtime, fake_client, knowledge):
         {"insights": [LESSON]},
         {"lessons": [], "insights": [LESSON]},
         {"lessons": {"first": LESSON}},
-        ["Drain the queue first"],
+        ["Check the date first"],
     ],
 )
 @pytest.mark.parametrize("mode", ["resume", "brief"])
