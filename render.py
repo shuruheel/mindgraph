@@ -551,6 +551,31 @@ def _resume_section(heading: str, values: list[Any], state: _State, fallback_typ
     return _Section(heading, items) if items else None
 
 
+KNOWLEDGE_UNREADABLE = (
+    "This task's lessons and risks could not all be read: MindGraph sent them in a form this version does not know. "
+    "Do not take this as none; updating the plugin may help."
+)
+KNOWLEDGE_UNCHECKED = "Some of these may be out of date: MindGraph could not check for replacements."
+
+
+def resume_knowledge(payload: Rec) -> tuple[list[Rec], bool]:
+    """The lessons and risks of a ``resume_work`` response, and whether some could not
+    be read. The server sends one list; ``{lessons, risks}`` is read too. Anything else
+    must be reported, never shown as "no lessons"."""
+    sent = payload.get("knowledge")
+    if sent is None:
+        return [], False
+    if isinstance(sent, list):
+        groups = [sent]
+    else:
+        named = _obj(sent) or {}
+        groups = [named[key] for key in ("lessons", "risks") if named.get(key) is not None]
+    items = [item for group in groups for item in (group if isinstance(group, list) else [None])]
+    readable = [item for item in items if isinstance(item, dict)]
+    unknown = isinstance(sent, dict) and any(v is not None for k, v in sent.items() if k not in ("lessons", "risks"))
+    return readable, unknown or not groups or len(readable) < len(items)
+
+
 def render_resume_context(response: Any, max_chars: Optional[float] = None) -> Optional[str]:
     """Render the task-first ``mindgraph_plan(resume_work)`` response, preserving its
     task, lease, blocker and execution order instead of a recency search."""
@@ -559,7 +584,8 @@ def render_resume_context(response: Any, max_chars: Optional[float] = None) -> O
         return None
     state = _State()
     if not payload.get("task") and _str(payload.get("status")) == "no_eligible_work":
-        scoped_out = len(_list(payload.get("scoped_out_tasks")))
+        # The server sends a count, and leaves it out when it is zero.
+        scoped_out = int(_num(payload.get("scoped_out_tasks")) or 0)
         note = f" {scoped_out} task(s) exist outside the requested scope." if scoped_out > 0 else ""
         return _assemble(
             "# Resume context",
@@ -567,7 +593,13 @@ def render_resume_context(response: Any, max_chars: Optional[float] = None) -> O
             state,
             max_chars,
         )
-    knowledge = _obj(payload.get("knowledge")) or {}
+    knowledge, unreadable = resume_knowledge(payload)
+    lessons = _resume_section("## Relevant lessons and risks", knowledge, state, "Knowledge")
+    notes = [f"- {KNOWLEDGE_UNREADABLE}"] if unreadable else []
+    if lessons and payload.get("knowledge_may_be_replaced"):
+        notes.append(f"- {KNOWLEDGE_UNCHECKED}")
+    if notes:
+        lessons = _Section("## Relevant lessons and risks", [*notes, *(lessons.items if lessons else [])])
     candidates = [
         _resume_section("## Current task", [payload.get("task")], state, "Task"),
         _resume_section(
@@ -576,12 +608,7 @@ def render_resume_context(response: Any, max_chars: Optional[float] = None) -> O
         _resume_section("## Plan", [payload.get("plan")], state, "Plan"),
         _resume_section("## Next steps", _list(payload.get("next_steps")), state, "Next step"),
         _resume_section("## Blockers", _list(payload.get("blockers")), state, "Blocker"),
-        _resume_section(
-            "## Relevant lessons and risks",
-            [*_list(knowledge.get("lessons")), *_list(knowledge.get("risks"))],
-            state,
-            "Knowledge",
-        ),
+        lessons,
         _resume_section(
             "## Active execution", [v for v in (payload.get("active_execution"),) if v], state, "Execution"
         ),

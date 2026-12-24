@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Callable, Optional
 
-from .render import render_context, render_resume_context
+from .render import KNOWLEDGE_UNREADABLE, render_context, render_resume_context, resume_knowledge
 from .results import err, ok, text, tool_error
 from .runtime import Runtime
 
@@ -318,9 +318,10 @@ def _resume_candidates(raw: Any) -> list[Rec]:
             items.append(item)
     for key in ("next_steps", "recent_executions", "blockers", "code_targets"):
         items.extend(i for i in (_compact_item(v, key.removesuffix("s")) for v in _list(payload.get(key))) if i)
-    knowledge = _obj(payload.get("knowledge")) or {}
-    for key in ("lessons", "risks"):
-        items.extend(i for i in (_compact_item(v, key.removesuffix("s")) for v in _list(knowledge.get(key))) if i)
+    for value in resume_knowledge(payload)[0]:
+        item = _compact_item(value, "risk" if value.get("node_type") == "RiskAssessment" else "lesson")
+        if item:
+            items.append(item)
     return items
 
 
@@ -474,6 +475,9 @@ def _context_warnings(raw: Any, rendered: str, available: int, returned: int,
         warnings.append({"code": "source_truncated", "message": "The authoritative source reported truncated fields."})
     if _text(payload.get("warning")):
         warnings.append({"code": "source_warning", "message": payload["warning"]})
+    # A conversation brief holds the resume answer under "work".
+    if any(resume_knowledge(work)[1] for work in (payload, _obj(payload.get("work")) or {})):
+        warnings.append({"code": "knowledge_unreadable", "message": KNOWLEDGE_UNREADABLE})
     return warnings
 
 
