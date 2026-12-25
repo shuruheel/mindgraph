@@ -202,12 +202,6 @@ try {
     recorded = [];
     const client = new MindGraph({ baseUrl: BASE_URL, apiKey: "mg_test", maxRetries: 0 });
     const toolArgs = { ...args, agent_id: AGENT_ID, invocation_context: INVOCATION_CONTEXT };
-    // Replay the original args in Hermes. Ask the older MCP explicitly for
-    // Hermes' direct default so the fixture records the real SDK request.
-    if (version === "0.41.0" && args.action === "context" &&
-        (tool === "mindgraph_retrieve" || (tool === "mindgraph_memory" && args.mode === "topic"))) {
-      toolArgs.graph_expansion_limit ??= 0;
-    }
     const result = await handleTool(client, tool, toolArgs, { profile: "general", harness: "hermes", agentId: AGENT_ID });
     if (result.isError) throw new Error(`${id}: MCP returned an error: ${JSON.stringify(result.content)}`);
     if (!recorded.length) throw new Error(`${id}: no MCP requests were recorded`);
