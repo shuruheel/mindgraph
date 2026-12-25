@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Resuming work shows the task's lessons and risks, in the first-turn brief and in `mindgraph_memory` `resume` and `continuity`. They were dropped because the plugin expected another format than the server sends. A format it does not know is now reported (`knowledge_unreadable`) instead of being shown as none.
+- When no work matches the requested scope, the answer says how many tasks exist outside it.
+
+### Changed
+
+- The brief says when MindGraph could not check a task's lessons for replacements. This needs a server that reports it.
+
 ## 1.4.0 (2026-12-12)
 
 This release brings the 12 general tools in MCP 0.40.0 to Hermes. Update the plugin with its dependencies to install `mindgraph-sdk>=0.22.0,<0.23`. Hermes 0.22.0 remains the minimum host version.

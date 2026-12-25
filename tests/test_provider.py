@@ -123,6 +123,14 @@ def test_prefetch_recalls_topic_context_and_the_first_turn_brief(secrets):
     assert second == "", "an item already in the conversation is not injected again"
 
 
+def test_the_first_turn_brief_shows_the_tasks_lessons(secrets):
+    provider, fake = make_provider(secrets)
+    lesson = {"uid": "l1", "label": "Check the date first", "summary": "s", "node_type": "Lesson", "confidence": 0.9}
+    fake.responses["plan"] = {"task": {"uid": "task-1", "label": "Ship it", "props": {}}, "knowledge": [lesson]}
+    fake.responses["retrieve_context"] = {"graph": {"nodes": [], "edges": []}, "chunks": [], "articles": []}
+    assert "Check the date first" in provider.prefetch("What did we decide about the invitation?", session_id="hermes-sess")
+
+
 def test_prefetch_injects_nothing_for_an_empty_recall_or_a_failure(secrets):
     provider, fake = make_provider(secrets)
     fake.responses["plan"] = {"status": "no_eligible_work"}
