@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from hermes_mindgraph_plugin.render import KNOWLEDGE_UNCHECKED, KNOWLEDGE_UNREADABLE, render_resume_context
 from test_memory_tool import call
@@ -74,3 +77,25 @@ def test_tasks_outside_the_scope_are_counted():
     none = {"action": "resume_work", "task": None, "status": "no_eligible_work", "truncated": False}
     assert "3 task(s) exist outside the requested scope." in render_resume_context({**none, "scoped_out_tasks": 3})
     assert "outside the requested scope" not in render_resume_context(none)
+
+
+# A ``resume_work`` response recorded from a local test server, with made-up data. mindgraph-mcp
+# tests against the same file. Record it again when the server's format changes.
+RECORDED = json.loads((Path(__file__).parent / "fixtures" / "resume_work.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("mode", ["resume", "brief"])
+def test_a_recorded_server_response_is_shown_in_full(runtime, fake_client, mode):
+    fake_client.responses["plan"] = RECORDED
+    result = call(runtime, {"action": "context", "mode": mode})
+    for label in (
+        "Send the invitations",
+        "Host the summer dinner",
+        "Check the guest list",
+        "Print the cards",
+        "Check the date first",
+        "Two rooms share a name",
+    ):
+        assert label in result["result"]
+    assert KNOWLEDGE_UNREADABLE not in result["result"] and KNOWLEDGE_UNCHECKED not in result["result"]
+    assert "knowledge_unreadable" not in [warning["code"] for warning in result["structured"]["warnings"]]
