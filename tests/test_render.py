@@ -237,6 +237,56 @@ class TestRenderContext:
         assert len(text) <= 700
         assert "bounded to 700 chars" in text
 
+    def test_defeat_edges_render_direction_and_undercuts_wording(self):
+        text = render_context(
+            {
+                "graph": {
+                    "nodes": [
+                        {
+                            "uid": "a1",
+                            "label": "Audit proved latency spike",
+                            "node_type": "Observation",
+                            "conflict": {"with": "b1", "kind": "refutes", "resolution_status": "unresolved"},
+                            "props": {},
+                        },
+                        {
+                            "uid": "b1",
+                            "label": "Cache prevented spikes",
+                            "node_type": "Claim",
+                            "conflict": {"with": "a1", "kind": "refutes", "resolution_status": "unresolved"},
+                            "props": {},
+                        },
+                        {
+                            "uid": "a2",
+                            "label": "Benchmark used stale dataset",
+                            "node_type": "Observation",
+                            "conflict": {"with": "b2", "kind": "undercuts", "resolution_status": "unresolved"},
+                            "props": {},
+                        },
+                        {
+                            "uid": "b2",
+                            "label": "Pipeline hits 99% recall",
+                            "node_type": "Claim",
+                            "conflict": {"with": "a2", "kind": "undercuts", "resolution_status": "unresolved"},
+                            "props": {},
+                        },
+                    ],
+                    "edges": [],
+                },
+                "conflicts": [
+                    {"kind": "refutes", "a_uid": "a1", "b_uid": "b1", "resolution_status": "unresolved"},
+                    {"kind": "undercuts", "a_uid": "a2", "b_uid": "b2", "resolution_status": "unresolved"},
+                ],
+            }
+        )
+        assert text is not None
+        assert "**Audit proved latency spike** [a1] (Observation)\n" in text
+        assert "**Cache prevented spikes** [b1] (Claim) [REFUTED: unresolved]" in text
+        assert "**Benchmark used stale dataset** [a2] (Observation)" in text
+        assert "[a2] (Observation) [" not in text
+        assert "**Pipeline hits 99% recall** [b2] (Claim) [WARRANT UNDERCUT: unresolved — verify basis]" in text
+        assert "CONFLICT" not in text
+
 
 class TestRenderNodeList:
     def test_bare_node_arrays(self):

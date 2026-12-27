@@ -190,7 +190,111 @@ def superseded_by(node: Rec) -> Optional[str]:
     return _str(node.get("superseded_by")) or ""
 
 
-def status_tag(node: Rec) -> str:
+@dataclass(frozen=True)
+class ConflictIndex:
+    """Direction-aware index of ``payload["conflicts"]`` for ``/retrieve/context``.
+
+    Defeat edges (``refutes``, ``undercuts``) are directed from ``a_uid``
+    (defeating evidence) to ``b_uid`` (defeated or undercut target). Symmetric
+    and unrecognized conflicts block every referenced ``*_uid`` fail-closed.
+    """
+
+    blocking_uids: frozenset[str] = frozenset()
+    defeater_edges: frozenset[tuple[str, str, str]] = frozenset()
+    target_kinds: dict[str, frozenset[str]] = field(default_factory=dict)
+    symmetric_uids: frozenset[str] = frozenset()
+
+    def is_blocking(self, uid: str, node: Rec) -> bool:
+        """Whether ``node`` is blocked by a symmetric conflict, is targeted by a
+        defeat edge, or carries an uncorroborated/ambiguous conflict marker."""
+        if uid in self.blocking_uids or node.get("unresolved_evidence"):
+            return True
+        marker = node.get("conflict")
+        if marker is None or marker is False:
+            return False
+        if not isinstance(marker, dict) or marker.get("counterpart_unavailable"):
+            return True
+        kind = _trimmed(marker.get("kind"))
+        other = _trimmed(marker.get("with"))
+        if kind in ("refutes", "undercuts") and other and (uid, other, kind) in self.defeater_edges:
+            return False
+        return True
+
+
+def _trimmed(value: Any) -> Optional[str]:
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped or None
+    return None
+
+
+def index_conflicts(payload: Any) -> ConflictIndex:
+    """Build a :class:`ConflictIndex` from a ``/retrieve/context`` payload."""
+    if not isinstance(payload, dict):
+        return ConflictIndex()
+    raw_conflicts = payload.get("conflicts")
+    if not isinstance(raw_conflicts, list):
+        return ConflictIndex()
+    blocking: set[str] = set()
+    defeater_edges: set[tuple[str, str, str]] = set()
+    target_kinds: dict[str, set[str]] = {}
+    symmetric: set[str] = set()
+    for conflict in raw_conflicts:
+        if not isinstance(conflict, dict):
+            continue
+        kind = _trimmed(conflict.get("kind"))
+        a_uid = _trimmed(conflict.get("a_uid"))
+        b_uid = _trimmed(conflict.get("b_uid"))
+        if kind in ("refutes", "undercuts") and a_uid and b_uid:
+            blocking.add(b_uid)
+            defeater_edges.add((a_uid, b_uid, kind))
+            target_kinds.setdefault(b_uid, set()).add(kind)
+        else:
+            uids = {
+                stripped
+                for k, v in conflict.items()
+                if k.endswith("_uid") and (stripped := _trimmed(v)) is not None
+            }
+            blocking.update(uids)
+            symmetric.update(uids)
+    return ConflictIndex(
+        blocking_uids=frozenset(blocking),
+        defeater_edges=frozenset(defeater_edges),
+        target_kinds={u: frozenset(kinds) for u, kinds in target_kinds.items()},
+        symmetric_uids=frozenset(symmetric),
+    )
+
+
+def _conflict_status_tag(node: Rec, conflicts: Optional[ConflictIndex]) -> Optional[str]:
+    if node.get("unresolved_evidence"):
+        return "CONFLICT: unresolved"
+    marker = node.get("conflict")
+    if marker is None or marker is False:
+        return None
+    if not isinstance(marker, dict) or marker.get("counterpart_unavailable"):
+        return "CONFLICT: unresolved"
+    kind = _trimmed(marker.get("kind"))
+    other = _trimmed(marker.get("with"))
+    status = _trimmed(marker.get("resolution_status")) or "unresolved"
+    node_uid = _trimmed(node.get("uid"))
+    if kind in ("refutes", "undercuts"):
+        if conflicts is not None and node_uid:
+            if node_uid in conflicts.symmetric_uids:
+                return f"CONFLICT: {status}"
+            targeted = conflicts.target_kinds.get(node_uid, frozenset())
+            if "refutes" in targeted:
+                return f"REFUTED: {status}"
+            if "undercuts" in targeted:
+                return f"WARRANT UNDERCUT: {status} — verify basis"
+            if other and (node_uid, other, kind) in conflicts.defeater_edges:
+                return None
+        if kind == "undercuts":
+            return f"WARRANT UNDERCUT: {status} — verify basis"
+        return f"CONFLICT (refutes): {status}"
+    return f"CONFLICT: {status}"
+
+
+def status_tag(node: Rec, *, conflicts: Optional[ConflictIndex] = None) -> str:
     """Epistemics the raw JSON buries; without these a model states refuted or
     superseded knowledge as current."""
     tags: list[str] = []
@@ -200,8 +304,9 @@ def status_tag(node: Rec) -> str:
     truth = _str(node.get("truth_status")) or _str((_obj(node.get("props")) or {}).get("truth_status"))
     if truth and truth != "accepted":
         tags.append(f"truth: {truth}")
-    if node.get("conflict"):
-        tags.append("CONFLICT: unresolved")
+    conflict_label = _conflict_status_tag(node, conflicts)
+    if conflict_label:
+        tags.append(conflict_label)
     if node.get("currently_valid") is False:
         tags.append("OUTSIDE ITS VALIDITY WINDOW")
     if node.get("valid_at_time") is False:
@@ -265,7 +370,7 @@ def _node_summary_text(node: Rec, state: _State) -> Optional[str]:
     )
 
 
-def _node_lines(node: Rec, state: _State) -> str:
+def _node_lines(node: Rec, state: _State, *, conflicts: Optional[ConflictIndex] = None) -> str:
     label = _clip(node.get("label"), LABEL_MAX, state) or "(unlabeled)"
     confidence = _num(node.get("confidence"))
     score = _num(node.get("retrieval_score"))
@@ -278,7 +383,7 @@ def _node_lines(node: Rec, state: _State) -> str:
         )
         if part
     )
-    head = f"- **{label}** [{_str(node.get('uid')) or '?'}] ({parenthetical}){status_tag(node)}"
+    head = f"- **{label}** [{_str(node.get('uid')) or '?'}] ({parenthetical}){status_tag(node, conflicts=conflicts)}"
     summary = _node_summary_text(node, state)
     lines = [f"{head}: {summary}" if summary and summary != label else head]
     fields = _layer7_fields(node, state)
@@ -301,12 +406,21 @@ def _node_lines(node: Rec, state: _State) -> str:
     return "\n".join(lines)
 
 
-def _grouped_node_sections(nodes: list[Rec], state: _State, heading_prefix: str = "") -> list[_Section]:
+def _grouped_node_sections(
+    nodes: list[Rec],
+    state: _State,
+    heading_prefix: str = "",
+    *,
+    conflicts: Optional[ConflictIndex] = None,
+) -> list[_Section]:
     groups: dict[str, list[Rec]] = {}
     for node in nodes:
         groups.setdefault(node_display_type(node), []).append(node)
     return [
-        _Section(f"{heading_prefix if index == 0 else ''}### {type_name}", [_node_lines(n, state) for n in group])
+        _Section(
+            f"{heading_prefix if index == 0 else ''}### {type_name}",
+            [_node_lines(n, state, conflicts=conflicts) for n in group],
+        )
         for index, (type_name, group) in enumerate(groups.items())
     ]
 
@@ -473,7 +587,8 @@ def render_context(response: Any, max_chars: Optional[float] = None, *, note: Op
             )
         )
     if nodes:
-        sections.extend(_grouped_node_sections(nodes, state, "## Knowledge graph\n\n"))
+        conflicts = index_conflicts(payload)
+        sections.extend(_grouped_node_sections(nodes, state, "## Knowledge graph\n\n", conflicts=conflicts))
         label_by_uid = {n["uid"]: _str(n.get("label")) or "?" for n in nodes}
         relationships = _relationship_items(_list(graph.get("edges")), label_by_uid, state)
         if relationships:
