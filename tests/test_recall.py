@@ -178,13 +178,44 @@ def test_items_carry_type_status_date_and_source():
 
 
 def test_supersession_is_read_in_both_shapes_the_server_has_used():
-    from hermes_mindgraph_plugin.render import status_tag
+    from hermes_mindgraph_plugin.render import index_conflicts, status_tag
 
     assert status_tag({"superseded": SUPERSEDED}) == " [SUPERSEDED by Voya pilot budget is $12,500 (2026-11-02)]"
     assert status_tag({"superseded": {"head_uid": "d9"}}) == " [SUPERSEDED by d9]"
     assert status_tag({"superseded": True, "superseded_by": "d9"}) == " [SUPERSEDED by d9]"
     assert status_tag({"superseded": True}) == " [SUPERSEDED]"
     assert status_tag({"conflict": {"with": "d3"}}) == " [CONFLICT: unresolved]"
+    assert status_tag({"conflict": {"with": "d3", "kind": "undercuts"}}) == (
+        " [WARRANT UNDERCUT: unresolved — verify basis]"
+    )
+    assert status_tag({"conflict": {"with": "d3", "kind": "refutes"}}) == " [CONFLICT (refutes): unresolved]"
+    assert status_tag({"conflict": {"counterpart_unavailable": True}}) == " [CONFLICT: unresolved]"
+    assert status_tag({"unresolved_evidence": True}) == " [CONFLICT: unresolved]"
+    assert status_tag({"conflict": {}}) == " [CONFLICT: unresolved]"
+    assert status_tag({"conflict": False}) == ""
+    idx = index_conflicts({
+        "conflicts": [
+            {"kind": "refutes", "a_uid": "a1", "b_uid": "b1", "resolution_status": "unresolved"},
+            {"kind": "undercuts", "a_uid": "a2", "b_uid": "b2", "resolution_status": "unresolved"},
+            {"kind": "contradicts", "a_uid": "c1", "b_uid": "c2", "resolution_status": "unresolved"},
+            {"kind": "refutes", "a_uid": "c1", "b_uid": "b3", "resolution_status": "unresolved"},
+        ]
+    })
+    assert status_tag({"uid": "a1", "conflict": {"with": "b1", "kind": "refutes"}}, conflicts=idx) == ""
+    assert status_tag(
+        {"uid": "a1", "unresolved_evidence": True, "conflict": {"with": "b1", "kind": "refutes"}},
+        conflicts=idx,
+    ) == " [CONFLICT: unresolved]"
+    assert status_tag({"uid": "b1", "conflict": {"with": "a1", "kind": "refutes"}}, conflicts=idx) == (
+        " [REFUTED: unresolved]"
+    )
+    assert status_tag({"uid": "a2", "conflict": {"with": "b2", "kind": "undercuts"}}, conflicts=idx) == ""
+    assert status_tag({"uid": "b2", "conflict": {"with": "a2", "kind": "undercuts"}}, conflicts=idx) == (
+        " [WARRANT UNDERCUT: unresolved — verify basis]"
+    )
+    assert status_tag({"uid": "c1", "conflict": {"with": "b3", "kind": "refutes"}}, conflicts=idx) == (
+        " [CONFLICT: unresolved]"
+    )
     assert status_tag({"superseded": False}) == "" and status_tag({}) == ""
 
 

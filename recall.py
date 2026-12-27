@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .render import node_display_type, status_tag, superseded_by
+from .render import ConflictIndex, index_conflicts, node_display_type, status_tag, superseded_by
 
 logger = logging.getLogger(__name__)
 
@@ -368,7 +368,7 @@ class _Candidate:
     informative: Optional[str]
     retired: bool
 
-    def render(self, head: Optional[_Candidate] = None) -> Item:
+    def render(self, head: Optional[_Candidate] = None, conflicts: Optional[ConflictIndex] = None) -> Item:
         node = self.node
         if head:
             # A historical marker can still carry an earlier label or date after
@@ -376,7 +376,7 @@ class _Candidate:
             # assertion, without modifying the server response.
             marker = {**node["superseded"], "head_label": head.label, "head_stated_at": _stated(head.node)}
             node = {**node, "superseded": marker}
-        status = status_tag(node)
+        status = status_tag(node, conflicts=conflicts)
         assertion = _one_line(self.label, LABEL_MAX)
         line = f"- [{self.kind}] {assertion}{status}"
         if self.informative:
@@ -452,10 +452,9 @@ def select_items(response: Any, query: RecallQuery, *, floor: bool = True) -> li
     by_uid = {item.uid: item for item in items}
     heads: dict[str, str] = {}
     # Explicit conflicts cannot be resolved merely by preferring one head.
-    conflicted: set[str] = set()
-    for conflict in payload.get("conflicts") or []:
-        if isinstance(conflict, dict):
-            conflicted.update(v for k, v in conflict.items() if k.endswith("_uid") and isinstance(v, str))
+    # Defeat edges (refutes / undercuts) are directed from a_uid to b_uid: block
+    # defeated/undercut targets and symmetric conflicts, not an unchallenged defeater.
+    conflicts = index_conflicts(payload)
     for uid in eligible - duplicates:
         old = nodes[uid]
         marker = old.get("superseded")
@@ -467,8 +466,7 @@ def select_items(response: Any, query: RecallQuery, *, floor: bool = True) -> li
         head = nodes.get(head_uid)
         item = by_uid.get(head_uid)
         if (head is None or item is None or head_uid in duplicates or item.retired
-                or uid in conflicted or head_uid in conflicted
-                or old.get("conflict") or head.get("conflict")
+                or conflicts.is_blocking(uid, old) or conflicts.is_blocking(head_uid, head)
                 or head.get("current") is not True
                 or not isinstance(head.get("supersedes_at_t"), list)
                 or uid not in head["supersedes_at_t"]):
@@ -484,10 +482,10 @@ def select_items(response: Any, query: RecallQuery, *, floor: bool = True) -> li
             continue
         head_uid = heads.get(item.uid, "")
         if head_uid and head_uid not in seen:
-            result.append(by_uid[head_uid].render())
+            result.append(by_uid[head_uid].render(conflicts=conflicts))
             seen.add(head_uid)
         if item.uid not in seen:
-            result.append(item.render(by_uid.get(head_uid)))
+            result.append(item.render(by_uid.get(head_uid), conflicts=conflicts))
             seen.add(item.uid)
     return result
 
